@@ -156,9 +156,22 @@ export function propCorners(piece: Pick<PropPiece, 'at' | 'w' | 'h' | 'anchor' |
   return [at(-half, top), at(half, top), at(half, top + piece.h), at(-half, top + piece.h)];
 }
 
+/**
+ * Lights stand this many units in front of their anchor (ADR-082). A glow is a sprite facing the camera, so 3 units
+ * change nothing in the picture; but a glow placed at its lamp's very depth ties with the lamp, and while Chrome breaks
+ * a tie by paint order (the glow on top), Safari's compositor may flicker between two layers at one depth.
+ */
+export const LIGHT_LIFT = 3;
+
+/** A light sprite's placement (StageView, openings, films): its largest disc's box centred on its anchor, LIGHT_LIFT in front. */
+export function lightTransform(piece: Pick<LightPiece, 'at' | 'r' | 'bloom'>): string {
+  const R = piece.bloom ? piece.r * 3 : piece.r;
+  return `translate3d(${u(piece.at.x - R)}, ${u(piece.at.y - R)}, ${u(piece.at.z + LIGHT_LIFT)})`;
+}
+
 /** A light sprite's discs: the glow (2r) and, with bloom, a second one at 3r and strength×0.3. */
 export function lightDiscs(piece: Pick<LightPiece, 'at' | 'r' | 'strength' | 'bloom'>): Array<{ size: number; strength: number; transform: string }> {
-  const disc = (r: number, strength: number) => ({ size: 2 * r, strength, transform: `translate3d(${u(piece.at.x - r)}, ${u(piece.at.y - r)}, ${u(piece.at.z)})` });
+  const disc = (r: number, strength: number) => ({ size: 2 * r, strength, transform: `translate3d(${u(piece.at.x - r)}, ${u(piece.at.y - r)}, ${u(piece.at.z + LIGHT_LIFT)})` });
   return piece.bloom ? [disc(piece.r * 3, piece.strength * 0.3), disc(piece.r, piece.strength)] : [disc(piece.r, piece.strength)];
 }
 

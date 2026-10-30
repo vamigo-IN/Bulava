@@ -42,8 +42,17 @@ export const ConditionSchema = z.object({
   exists: z.string().max(120).optional(),
   /** Render only for these event types. */
   eventTypes: z.array(z.string()).optional(),
+  /**
+   * Canvas layers: render only on these surfaces. A countdown or reply button stays on the website while the
+   * card prints a line in its place (`cardFromTemplate` keeps card layers and strips the condition; websites and
+   * films leave card-only layers out).
+   */
+  surfaces: z.array(z.enum(['website', 'card'])).min(1).max(2).optional(),
 });
 export type Condition = z.infer<typeof ConditionSchema>;
+
+/** Whether a layer's condition lets it show on a surface (no `surfaces`: everywhere). */
+export const showsOn = (when: Pick<Condition, 'surfaces'> | undefined, surface: 'website' | 'card'): boolean => !when?.surfaces || when.surfaces.includes(surface);
 
 // ─────────────────────────── Vocabularies ───────────────────────────
 
@@ -140,7 +149,7 @@ export type SuiteSkyline = (typeof SUITE_SKYLINES)[number];
 export type SuiteCorner = (typeof SUITE_CORNERS)[number];
 export type SuiteDivider = (typeof SUITE_DIVIDERS)[number];
 /** Background patterns (theme paper and canvas pattern fills), drawn as small repeating SVGs. */
-export const PATTERNS = ['none', 'dots', 'jaali', 'waves', 'rangoli', 'damask', 'confetti', 'bandhani', 'stars', 'paisley', 'kolam', 'scales'] as const;
+export const PATTERNS = ['none', 'dots', 'jaali', 'waves', 'rangoli', 'damask', 'confetti', 'bandhani', 'stars', 'paisley', 'kolam', 'scales', 'phulkari'] as const;
 /** Ambient particle effects drawn over a live invitation (off for reduced-motion users). */
 export const EFFECTS = ['none', 'petals', 'marigold', 'goldDust', 'fireflies', 'confetti', 'lanterns', 'snow'] as const;
 export type EffectName = (typeof EFFECTS)[number];

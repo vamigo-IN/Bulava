@@ -1,13 +1,13 @@
 'use client';
 
-import { Component, Eye, EyeOff, Flower2, GripVertical, Image as ImageIcon, Landmark, LayoutTemplate, Link2, Lock, LockOpen, Shapes, Sparkles, Type, type LucideIcon } from 'lucide-react';
+import { Castle, Component, Eye, EyeOff, File as FileIcon, Flower2, GripVertical, Image as ImageIcon, Landmark, LayoutTemplate, Link2, Lock, LockOpen, Shapes, Sparkles, Type, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { Artboard, Layer } from '@bulava/template-schema';
 import { t } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { layerLabel } from '@bulava/template-engine';
 
-const KIND_ICON: Record<Layer['kind'], LucideIcon> = { text: Type, image: ImageIcon, shape: Shapes, ornament: Flower2, icon: Sparkles, widget: Component, scene: Landmark, section: LayoutTemplate };
+const KIND_ICON: Record<Layer['kind'], LucideIcon> = { text: Type, image: ImageIcon, shape: Shapes, ornament: Flower2, icon: Sparkles, widget: Component, scene: Landmark, section: LayoutTemplate, stage: Castle, paper: FileIcon };
 
 /**
  * The layer list, top-most first (as drawn). Drag a row to reorder, click to
@@ -67,7 +67,7 @@ export function LayersPanel({ board, selection, onSelect, onChange }: { board: A
             <GripVertical className="size-3.5 shrink-0 cursor-grab text-stone-300" aria-hidden />
             <button type="button" onClick={(e) => onSelect(layer.id, e.shiftKey || e.ctrlKey || e.metaKey)} aria-pressed={selected} className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
               <Icon className="size-3.5 shrink-0 text-stone-500" aria-hidden />
-              <span className="truncate">{layerLabel(layer)}</span>
+              <span className="truncate">{layer.kind === 'stage' && !layer.name ? `stage · ${layer.stage}` : layerLabel(layer)}</span>
               {layer.group ? <Link2 className="size-3 shrink-0 text-brand-600" aria-label={t('design.grouped')} /> : null}
             </button>
             <button type="button" className={cn('rounded p-1 text-stone-400 hover:text-stone-700', layer.hidden ? '' : 'opacity-0 group-hover:opacity-100 focus:opacity-100')} aria-label={layer.hidden ? t('canvas.show') : t('canvas.hide')} aria-pressed={layer.hidden} onClick={() => toggle(layer.id, 'hidden')}>

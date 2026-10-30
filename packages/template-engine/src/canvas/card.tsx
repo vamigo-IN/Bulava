@@ -89,6 +89,7 @@ export function CardView({ design, board, ctx, t, mode = 'edit', watermark, veil
     <div lang={design.language} className={['bulava-template', className].filter(Boolean).join(' ')} style={{ ...themeStyle({ ...CARD_THEME, colors: design.colors }, design.colors, design.fonts), width: '100%', backgroundColor: 'transparent', ...style }}>
       <CanvasArtboard
         board={shown}
+        surface="card"
         ctx={ctx}
         colors={design.colors}
         fonts={design.fonts}

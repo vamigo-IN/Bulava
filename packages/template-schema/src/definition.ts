@@ -3,7 +3,7 @@ import { ConditionSchema, EFFECTS, FONT_FAMILIES, hex, id, ORNAMENTS, PATTERNS, 
 import { ArtboardSchema, CanvasSectionSchema, SectionDecorSchema } from './canvas';
 import { EMBLEM_NAMES, FAITHS } from './faith';
 
-export { ConditionSchema, DARK_SCENE_NAMES, EFFECTS, FONT_FAMILIES, ORNAMENTS, PATTERNS, SCENE_NAMES, SUITE_CORNERS, SUITE_DIVIDERS, SUITE_EDGES, SUITE_FRAMES, SUITE_SEALS, SUITE_SKYLINES, VALUE_FORMATS, ValueSchema, type OrnamentNameValue, type SceneNameValue } from './base';
+export { ConditionSchema, showsOn, DARK_SCENE_NAMES, EFFECTS, FONT_FAMILIES, ORNAMENTS, PATTERNS, SCENE_NAMES, SUITE_CORNERS, SUITE_DIVIDERS, SUITE_EDGES, SUITE_FRAMES, SUITE_SEALS, SUITE_SKYLINES, VALUE_FORMATS, ValueSchema, type OrnamentNameValue, type SceneNameValue } from './base';
 export { DARK_STAGE_NAMES, STAGE_META, STAGE_NAMES, STAGE_SHOTS, type StageMeta, type StageNameValue, type StageShot } from './base';
 export type { SuiteCorner, SuiteDivider, SuiteEdge, SuiteFrame, SuiteSeal, SuiteSkyline } from './base';
 export type { Condition, EffectName, FontFamily, Value } from './base';
@@ -400,6 +400,24 @@ export const TemplateSampleSchema = z
   .strict();
 export type TemplateSample = z.infer<typeof TemplateSampleSchema>;
 
+/**
+ * The template's digital card (docs/cards.md), drawn for cards: a board per format, at the format's own size
+ * (CARD_FORMATS). The phone board is the card's source; a template whose opening is not a canvas (a Signature 3D
+ * stage) needs one to have a card. The other formats replace fitting for theirs: a 5 × 7 drawn for print, a square, a
+ * landscape. Websites never read it, and hosts' customisations never carry it.
+ */
+export const TemplateCardSchema = z
+  .object({
+    phone: ArtboardSchema.optional(),
+    story: ArtboardSchema.optional(),
+    portrait: ArtboardSchema.optional(),
+    square: ArtboardSchema.optional(),
+    landscape: ArtboardSchema.optional(),
+  })
+  .strict();
+export type TemplateCard = z.infer<typeof TemplateCardSchema>;
+export type TemplateCardInput = z.input<typeof TemplateCardSchema>;
+
 export const TemplateDefinitionSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -440,6 +458,8 @@ export const TemplateDefinitionSchema = z
     scenes: z.array(SceneSchema).max(30).optional(),
     /** The template's own preview sample (TemplateSampleSchema). */
     sample: TemplateSampleSchema.optional(),
+    /** Boards drawn for the template's digital card (TemplateCardSchema). */
+    card: TemplateCardSchema.optional(),
   })
   .superRefine((d, ctx) => {
     if (d.type === 'WEBSITE' && !d.website) {

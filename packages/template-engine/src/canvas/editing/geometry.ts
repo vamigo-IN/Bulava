@@ -175,6 +175,10 @@ export function layerLabel(layer: Layer): string {
       return `scene · ${layer.scene}`;
     case 'section':
       return `section · ${layer.section}`;
+    case 'stage':
+      return `stage · ${layer.stage}`;
+    case 'paper':
+      return layer.lace ? `paper · ${layer.lace.pattern} lace` : layer.window ? `paper · ${layer.window.shape} window` : layer.translucency > 0 ? 'paper · vellum' : `paper · ${layer.outline}`;
     default:
       return 'Layer';
   }

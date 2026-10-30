@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { INTRO_OPEN_EVENT } from './intro';
+import { INTRO_OPEN_EVENT } from './intro-events';
 
 /**
  * Background music for website invitations. Browsers only allow audio after a

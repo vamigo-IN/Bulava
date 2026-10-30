@@ -1,4 +1,4 @@
-import type { ArtboardInput, CanvasSectionInput, EffectName, IntroName, LayerInput, LookName, OrnamentLayerName, OrnamentNameValue, PhotoSlot, ThemeDress, Value } from '@bulava/template-schema';
+import type { ArtboardInput, CanvasSectionInput, EffectName, IntroName, LayerInput, LookName, OrnamentLayerName, OrnamentNameValue, PhotoSlot, TemplateCardInput, ThemeDress, Value } from '@bulava/template-schema';
 import { fontsFor, palette, SLOTS, type CatalogEntry, type CatalogMeta, type FontPreset, type SlotKey } from './builder';
 
 /**
@@ -47,6 +47,8 @@ export interface CanvasSpec extends Omit<CatalogMeta, 'sortOrder'> {
   heroTone?: 'light' | 'dark';
   /** The RSVP's and the footer's layouts (their variants). */
   closing?: { rsvp?: string; footer?: string };
+  /** Boards drawn for the digital card's formats (`definition.card`): a print design's 5 × 7. */
+  cardBoards?: TemplateCardInput;
 }
 
 /** Shorthand for a layer frame. */
@@ -120,6 +122,7 @@ export function canvasWebsite(spec: CanvasSpec, sortOrder: number): CatalogEntry
         maxPhotos: 6,
         photoSlots: spec.photoSlots,
       },
+      ...(spec.cardBoards ? { card: spec.cardBoards } : {}),
       website: {
         intro: spec.intro ?? 'none',
         pages: [

@@ -13,8 +13,9 @@ const frames = (n: number) => new Promise<void>((resolve) => {
 /**
  * The card exactly as the editor draws it, at its design size. It says it is
  * ready (data-card-ready) once the fonts are in, text has been fitted with
- * them, and every photo and drawing has loaded; the renderer then takes the
- * screenshot. A photo that fails to load is left out rather than drawn broken.
+ * them, every photo and drawing has loaded and no venue backdrop is still
+ * loading its set; the renderer then takes the screenshot. A photo that fails
+ * to load is left out rather than drawn broken.
  */
 export function CardRenderFrame({ design, photos, watermark }: { design: CardDesign; photos: Record<string, string>; watermark: string | null }) {
   const [pass, setPass] = useState(0);
@@ -40,6 +41,9 @@ export function CardRenderFrame({ design, photos, watermark }: { design: CardDes
               }),
         ),
       );
+      // A venue backdrop draws once its set has loaded (canvas/stage-layer.tsx marks itself until then).
+      const deadline = performance.now() + 20_000;
+      while (!cancelled && document.querySelector('[data-stage-pending]') && performance.now() < deadline) await frames(2);
       await document.fonts.ready;
       await frames(3);
       if (!cancelled) setReady(true);

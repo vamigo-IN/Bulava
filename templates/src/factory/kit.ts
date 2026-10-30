@@ -1,4 +1,4 @@
-import type { CanvasSectionInput, LayerInput, OrnamentLayerName, PhotoSlot, SceneLayer, Value } from '@bulava/template-schema';
+import type { ArtboardInput, CanvasSectionInput, LayerInput, OrnamentLayerName, PAPER_EDGES, PAPER_LACES, PAPER_OUTLINES, PAPER_WINDOWS, PATTERNS, PhotoSlot, SceneLayer, Value } from '@bulava/template-schema';
 import { TITLE, type FontPreset, type SlotKey } from '../builder';
 import { at, b, orn, t, type CanvasSpec, type Frame, type TextStyleInput } from '../canvas-kit';
 
@@ -21,6 +21,54 @@ export interface Art {
   name: OrnamentLayerName;
   tint?: Tint;
   foil?: boolean;
+}
+
+/**
+ * A paper-craft design's stationery (the Kaagaz compositions, compositions-press.ts; docs/cards.md): its stocks,
+ * cuts, lace, liner, finishes and haberdashery, the art painted or printed on it, and how the names are finished.
+ */
+export interface Press {
+  /** The outer stock (a folder, a lace sheet, an envelope, a backing sheet) and the inner (the card itself). */
+  outer?: Tint;
+  inner?: Tint;
+  edge?: (typeof PAPER_EDGES)[number];
+  /** A die-cut card's shape. */
+  outline?: (typeof PAPER_OUTLINES)[number];
+  /** A laser-cut sheet's window and lace. */
+  window?: (typeof PAPER_WINDOWS)[number];
+  lace?: (typeof PAPER_LACES)[number];
+  laceSize?: number;
+  /** A liner: inside a pocket or an envelope's flap, behind a die-cut card, a scroll's silk. */
+  liner?: { pattern: Exclude<(typeof PATTERNS)[number], 'none'>; color?: Tint; base?: Tint };
+  /** A gilded edge, a wax seal, a satin band across the card, a bow instead of the seal. */
+  gild?: Tint;
+  seal?: Tint;
+  ribbon?: Tint;
+  bow?: boolean;
+  /** No seal on the band: a jasmine strand tied across instead (an envelope), or nothing. */
+  tie?: Art;
+  /** Watercolour florals, a printed border band, art in a die-cut's apex, art at the foot. */
+  spray?: Art;
+  border?: Art;
+  crown?: Art;
+  foot?: Art;
+  names: 'foil' | 'letterpress' | 'raised';
+  /** A scroll's manuscript: a parchment, or three olai palm leaves. */
+  manuscript?: 'scroll' | 'palmLeaf';
+  /** The surface a flat-lay card rests on (deckle, envelope). */
+  table?: Tint;
+  /** A blind-embossed motif on the card (an ornament: names are always inked). */
+  blind?: Art;
+  /** Art across the whole card behind the words (a henna panel, gulal, a night wash). */
+  backdrop?: Art;
+  /** The watercolour wash under a vellum sheet (the accent unless set). */
+  wash?: Tint;
+  /** A giant initial in faint foil behind the words (a monogram card). */
+  initial?: boolean;
+  /** No seal on the band: the ribbon alone. */
+  unsealed?: boolean;
+  /** A vellum sheet's see-through share (0.35 unless set: words on it are still judged on its paper). */
+  vellum?: number;
 }
 
 export interface Kit {
@@ -68,6 +116,8 @@ export interface Kit {
    */
   emblem?: Art;
   card: CardStyle;
+  /** Paper stationery (the press compositions only). */
+  press?: Press;
 }
 
 export interface Occasion {
@@ -89,6 +139,8 @@ export interface Occasion {
 export interface Built {
   hero: CanvasSectionInput;
   card: CanvasSectionInput;
+  /** A board drawn for printing at 5 × 7 (`definition.card.portrait`): the paper is the board. */
+  print?: ArtboardInput;
 }
 
 export interface Composition {
@@ -165,6 +217,20 @@ const ASPECT: Partial<Record<OrnamentLayerName, number>> = {
   lancetWindow: 260 / 440,
   lilies: 240 / 300,
   weddingBells: 220 / 190,
+  wcEucalyptus: 260 / 300,
+  wcLilySpray: 240 / 300,
+  wcRoseSpray: 320 / 270,
+  wcMarigoldSpray: 300 / 250,
+  wcPoinsettia: 1,
+  tassel: 60 / 200,
+  bangles: 1.4,
+  jodaMaach: 2,
+  patang: 0.7,
+  doveOlive: 1.3,
+  baptismShell: 1,
+  waxSeal: 1,
+  satinBow: 300 / 210,
+  kuthuvilakku: 120 / 300,
 };
 
 export const aspectOf = (name: OrnamentLayerName) => ASPECT[name] ?? 1;
@@ -242,7 +308,11 @@ export function cityStyle(kit: Kit, size = 11, align: 'left' | 'center' = 'cente
 export const NAMES = TITLE;
 export const DATE = b('event.startDate', { format: 'dateWithWeekday' });
 export const CITY = b('venue.city');
+/** A card's time and venue ("7 PM · Rambagh Palace"), or whichever of the two it has. */
+export const TIME_VENUE = { template: '{{custom.time}} · {{venue.name}}', fallback: { binding: 'venue.name', fallback: { binding: 'custom.time' } } };
 export const TAGLINE = b('custom.tagline');
+/** The family's blessing line on a paper card (shown when the host writes one). */
+export const BLESSINGS = b('custom.blessings');
 /** The couple's initials ("R & A"), or the honoree's, or the event's. */
 export const MONOGRAM: Value = {
   template: '{{couple.partnerOne|initial}} & {{couple.partnerTwo|initial}}',
@@ -306,6 +376,11 @@ export const OCCASIONS = {
   housewarming: occasion({ key: 'housewarming', category: 'Housewarming', eventTypes: ['HOUSEWARMING'], eyebrows: [[['HOUSEWARMING'], t('template.joinUs')]], couple: false, longTitle: true, crest: { name: 'house' } }),
   puja: occasion({ key: 'puja', category: 'Puja & Ceremonies', eventTypes: ['RELIGIOUS', 'THREAD_CEREMONY'], eyebrows: [[['RELIGIOUS', 'THREAD_CEREMONY'], t('template.puja')]], couple: false, longTitle: true, crest: { name: 'kalash' } }),
   festival: occasion({ key: 'festival', category: 'Festival', eventTypes: ['FESTIVAL', 'COMMUNITY'], eyebrows: [[['FESTIVAL', 'COMMUNITY'], t('template.celebrateWith')]], couple: false, longTitle: true, crest: { name: 'diya', tint: 'secondary' } }),
+  // Occasions the paper collection opens to the factory (builder.ts's corporate, school, community and retirement configs).
+  corporate: occasion({ key: 'corporate', category: 'Corporate', eventTypes: ['CORPORATE'], eyebrows: [[['CORPORATE'], t('invitation.youAreInvited')]], couple: false, longTitle: true, crest: { name: 'botanicalWreath', tint: 'secondary' } }),
+  school: occasion({ key: 'school', category: 'School & College', eventTypes: ['SCHOOL_COLLEGE'], eyebrows: [[['SCHOOL_COLLEGE'], t('invitation.youAreInvited')]], couple: false, longTitle: true, crest: { name: 'botanicalWreath', tint: 'secondary' } }),
+  community: occasion({ key: 'community', category: 'Community', eventTypes: ['COMMUNITY'], eyebrows: [[['COMMUNITY'], t('template.celebrateWith')]], couple: false, longTitle: true, crest: { name: 'bunting' } }),
+  retirement: occasion({ key: 'retirement', category: 'Retirement', eventTypes: ['RETIREMENT'], eyebrows: [[['RETIREMENT'], t('template.celebrateWith')]], couple: false, crest: { name: 'botanicalWreath', tint: 'secondary' } }),
 } satisfies Record<string, Occasion>;
 
 export type OccasionKey = keyof typeof OCCASIONS;

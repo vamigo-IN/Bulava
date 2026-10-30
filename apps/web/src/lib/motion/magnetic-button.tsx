@@ -1,8 +1,6 @@
 'use client';
 
-import { useRef, type ReactNode, type ComponentProps } from 'react';
-import gsap from 'gsap';
-import { useGSAP } from '@gsap/react';
+import { useEffect, useRef, type ReactNode, type ComponentProps } from 'react';
 
 interface MagneticButtonProps extends ComponentProps<'div'> {
   children: ReactNode;
@@ -11,43 +9,45 @@ interface MagneticButtonProps extends ComponentProps<'div'> {
 }
 
 /**
- * Wraps a button/link so it magnetically pulls toward the cursor on hover,
- * creating an interactive premium feel. Respects prefers-reduced-motion.
+ * Wraps a button/link so it is pulled toward a mouse pointer on hover and springs back
+ * when it leaves: the `translate` property set in one animation frame per move, eased by
+ * CSS (`.magnetic` in globals.css). Mouse pointers only; nothing moves with reduced motion.
  */
-export function MagneticButton({ children, strength = 0.35, className, ...props }: MagneticButtonProps) {
+export function MagneticButton({ children, strength = 0.35, className, style, ...props }: MagneticButtonProps) {
   const ref = useRef<HTMLDivElement>(null);
 
-  useGSAP(() => {
+  useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-
-    const move = (e: MouseEvent) => {
-      const rect = el.getBoundingClientRect();
-      const x = e.clientX - rect.left - rect.width / 2;
-      const y = e.clientY - rect.top - rect.height / 2;
-      gsap.to(el, {
-        x: x * strength,
-        y: y * strength,
-        duration: 0.4,
-        ease: 'power2.out',
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let frame = 0;
+    const move = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse') return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const rect = el.getBoundingClientRect();
+        const x = (e.clientX - rect.left - rect.width / 2) * strength;
+        const y = (e.clientY - rect.top - rect.height / 2) * strength;
+        el.removeAttribute('data-leaving');
+        el.style.translate = `${x.toFixed(1)}px ${y.toFixed(1)}px`;
       });
     };
-
     const reset = () => {
-      gsap.to(el, { x: 0, y: 0, duration: 0.6, ease: 'elastic.out(1, 0.4)' });
+      cancelAnimationFrame(frame);
+      el.setAttribute('data-leaving', '');
+      el.style.translate = '';
     };
-
-    el.addEventListener('mousemove', move);
-    el.addEventListener('mouseleave', reset);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerleave', reset);
     return () => {
-      el.removeEventListener('mousemove', move);
-      el.removeEventListener('mouseleave', reset);
+      cancelAnimationFrame(frame);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerleave', reset);
     };
-  }, { scope: ref });
+  }, [strength]);
 
   return (
-    <div ref={ref} className={className} style={{ display: 'inline-block' }} {...props}>
+    <div ref={ref} className={className ? `magnetic ${className}` : 'magnetic'} style={{ display: 'inline-block', ...style }} {...props}>
       {children}
     </div>
   );

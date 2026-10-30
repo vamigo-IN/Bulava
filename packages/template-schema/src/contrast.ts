@@ -34,6 +34,13 @@ export function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+/** `a` mixed `t` of the way toward `b` (#rrggbb; t 0..1). */
+export function mixHex(a: string, b: string, t: number): string {
+  const x = channels(a);
+  const y = channels(b);
+  return toHex([0, 1, 2].map((i) => x[i]! + (y[i]! - x[i]!) * t) as [number, number, number]);
+}
+
 /**
  * The closest colour to `fg` (mixing towards black on light backgrounds, white
  * on dark ones) with at least `ratio` contrast against every background.

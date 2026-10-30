@@ -43,6 +43,15 @@ const ARRANGEMENTS: Readonly<Record<string, Arrangement>> = {
   mehrab: { couple: 'portraits', story: 'letter', gallery: 'stack', rsvp: 'card', footer: 'skyline' },
   darbar: { couple: 'duet', story: 'default', gallery: 'mosaic', rsvp: 'card', footer: 'blessing' },
   lancet: { couple: 'portraits', story: 'polaroid', gallery: 'frames', rsvp: 'default', footer: 'blessing' },
+  // The paper compositions (compositions-press.ts): stationery all the way down, a seal or a blessing at the close.
+  lasercut: { couple: 'portraits', story: 'letter', gallery: 'stack', rsvp: 'card', footer: 'seal' },
+  pocket: { couple: 'monogram', story: 'letter', gallery: 'mosaic', rsvp: 'card', footer: 'seal' },
+  deckle: { couple: 'profile', story: 'letter', gallery: 'polaroid', rsvp: 'default', footer: 'blessing' },
+  vellum: { couple: 'portraits', story: 'polaroid', gallery: 'frames', rsvp: 'default', footer: 'seal' },
+  diecut: { couple: 'portraits', story: 'default', gallery: 'mosaic', rsvp: 'card', footer: 'skyline' },
+  scroll: { couple: 'duet', story: 'letter', gallery: 'mosaic', rsvp: 'card', footer: 'blessing' },
+  envelope: { couple: 'monogram', story: 'letter', gallery: 'polaroid', rsvp: 'card', footer: 'seal' },
+  papercut: { couple: 'stacked', story: 'letter', gallery: 'stack', rsvp: 'card', footer: 'blessing' },
 };
 
 /**

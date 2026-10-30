@@ -26,6 +26,7 @@ import { Effects } from './effects';
 import { IntroOverlay } from './intro';
 import { BelowHeroMotion } from './motion-below';
 import { MusicPlayer } from './music';
+import { LandOnSections, PauseOffscreen } from './offscreen';
 import { RevealOnScroll } from './reveal';
 import { COVER_LAYOUT, coverMotion, enterOf } from './stage/covers3d';
 import { COVER_BOXES } from './stage/kit/covers';
@@ -159,6 +160,13 @@ export interface TemplateRendererProps {
    * sharing when the plan has no gallery (ADR-067, ADR-068). Canvas buttons that lead to them go too.
    */
   without?: readonly SectionKey[];
+  /**
+   * Let the browser skip the style, layout and paint of the sections after the first until they near the
+   * screen (`content-visibility: auto`, styles.tsx). On by default for live pages; previews that scroll a
+   * whole page opt in. Never with `wrapSection` (the editor measures its page) nor in thumbnails, and
+   * off for pages photographed whole (the preview script's frames).
+   */
+  lazySections?: boolean;
 }
 
 interface PageOptions {
@@ -270,7 +278,7 @@ export function sectionDrawer(options: PageOptions): (sectionId: string, index: 
 }
 
 /** Renders a WEBSITE template definition for a given render context. */
-export function TemplateRenderer({ definition: template, context, customization, language: languageOverride, slots = {}, mode = 'live', introKey, maxSections, wrapSection, without }: TemplateRendererProps) {
+export function TemplateRenderer({ definition: template, context, customization, language: languageOverride, slots = {}, mode = 'live', introKey, maxSections, wrapSection, without, lazySections }: TemplateRendererProps) {
   const { definition, language, t, timeZone, ctx, colors, fonts, look, sections, sectionProps, motion } = pageOf({ definition: template, context, customization, language: languageOverride, slots, mode, without });
   const { intro, effect } = motion;
   const shown = maxSections ? sections.slice(0, maxSections) : sections;
@@ -284,6 +292,7 @@ export function TemplateRenderer({ definition: template, context, customization,
   // Drawings that recur down the page (roses, peacocks) are defined once and placed with <use>.
   const shared = sharedArtOf(shown, colors, shown.some((s) => s.section === 'footer' && s.variant === 'vista') ? [VISTA_PEACOCK] : []);
   const artRefs: Record<string, string> = Object.fromEntries([...shared.keys()].map((key, i) => [key, `${rootId}-art${i}`]));
+  const lazy = (lazySections ?? mode === 'live') && mode !== 'thumbnail' && !wrapSection;
 
   return (
     <div
@@ -296,6 +305,8 @@ export function TemplateRenderer({ definition: template, context, customization,
     >
       {mode === 'thumbnail' ? null : <TemplateStyles />}
       {mode === 'live' ? <RevealOnScroll rootId={rootId} /> : null}
+      {mode === 'thumbnail' ? null : <PauseOffscreen rootId={rootId} />}
+      {lazy ? <LandOnSections rootId={rootId} /> : null}
       {mode === 'live' && stageMotion ? <BelowHeroMotion rootId={rootId} /> : null}
       {mode === 'thumbnail' ? null : <DepthScene rootId={rootId} />}
       {/* A stage hero draws the effect itself, at depth in its set: no flat particles over it. */}
@@ -334,7 +345,7 @@ export function TemplateRenderer({ definition: template, context, customization,
       {slots.veil ? <WatermarkVeil text={slots.veil} /> : null}
       <SharedArt art={shared} ids={artRefs} colors={colors} />
       {/* The sections answer to the page's width (container queries), not the window's: a phone-wide frame shows the phone's layout. */}
-      <div style={{ containerType: 'inline-size' }}>
+      <div className={lazy ? 'bulava-page bulava-lazy' : 'bulava-page'} style={{ containerType: 'inline-size' }}>
         {definition.website?.nav === 'bar' ? (
           <PageNav
             links={navLinksOf(shown, sectionProps, rootId, t)}

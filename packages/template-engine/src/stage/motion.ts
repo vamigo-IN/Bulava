@@ -1,18 +1,24 @@
-import type { CSSProperties } from 'react';
 import { cubicBezier } from './camera';
 import type { BuildIn, Motion, MotionKind } from './types';
 import { clamp, num } from './units';
 
 /**
- * Motion as data (final.md §3.9): one definition, two renderers. The web
- * compiles every kind once to `@keyframes bulava-m-<kind>` (StageStyles) and a
- * piece's motion wrapper runs it with `--m-amp`; films evaluate `motionAt` from
- * the same stops, frame by frame, with the same easing per segment and the same
- * transform-function order. Only transform and opacity move.
+ * Motion as data (final.md §3.9): one definition, two renderers. The web writes
+ * each motion out as its own keyframes (`motionKeyframes`, every value literal,
+ * lengths as percentages of the moving box), which StageView puts in the
+ * stage's stylesheet; films evaluate `motionAt` from the same stops, frame by
+ * frame, with the same easing per segment and the same transform-function
+ * order. Only transform and opacity move.
  *
  * Build-in (§3.1.5) is the same idea for the set assembling after a stage
- * opening: `.bulava-unbuilt` holds the from-states, `.bulava-build` plays them
- * with a delay by depth; films call `buildAt`.
+ * opening: on the web `.bulava-unbuilt` holds each building piece's from-state
+ * and `.bulava-build` plays its `buildKeyframes` with a delay by depth; films
+ * call `buildAt`.
+ *
+ * Why literal (ADR-082): Chrome runs an animation whose keyframes read custom
+ * properties on the main thread, restyling the whole page every frame, and
+ * re-rasters its layer as the camera moves. Written out, every motion and
+ * build-in runs on the compositor.
  */
 
 export type MotionChannel = 'x' | 'y' | 'rotate' | 'rotateY' | 'skewY' | 'scaleX' | 'scaleY' | 'opacity';
@@ -79,46 +85,64 @@ function channelsOf(def: MotionDef): { translate: boolean; rotate: boolean; rota
 
 // ─────────────────────────── CSS (the web) ───────────────────────────
 
-/** A number channel as CSS: base + perAmp·var(--m-amp). */
-function cssNumber([base, per]: MotionValue): string {
-  if (per === 0) return num(base);
-  return base === 0 ? `calc(${num(per)} * var(--m-amp))` : `calc(${num(base)} + ${num(per)} * var(--m-amp))`;
-}
-const cssAngle = ([base, per]: MotionValue): string => (per === 0 ? `${num(base)}deg` : base === 0 ? `calc(${num(per)}deg * var(--m-amp))` : `calc(${num(base)}deg + ${num(per)}deg * var(--m-amp))`);
-function cssLength([base, per]: MotionValue): string {
-  if (per === 0) return base === 0 ? '0' : `calc(${num(base)} * var(--u))`;
-  const n = base === 0 ? `${num(per)} * var(--m-amp)` : `(${num(base)} + ${num(per)} * var(--m-amp))`;
-  return `calc(${n} * var(--u))`;
-}
-
-/** One keyframe's declarations. */
-function cssStop(def: MotionDef, st: MotionStop): string {
-  const ch = channelsOf(def);
-  const v = (c: MotionChannel, fallback: number): MotionValue => st.values[c] ?? C(fallback);
-  const parts: string[] = [];
-  if (ch.translate) parts.push(`translate(${cssLength(v('x', 0))}, ${cssLength(v('y', 0))})`);
-  if (ch.rotate) parts.push(`rotate(${cssAngle(v('rotate', 0))})`);
-  if (ch.rotateY) parts.push(`rotateY(${cssAngle(v('rotateY', 0))})`);
-  if (ch.skewY) parts.push(`skewY(${cssAngle(v('skewY', 0))})`);
-  if (ch.scale) parts.push(`scale(${cssNumber(v('scaleX', 1))}, ${cssNumber(v('scaleY', 1))})`);
-  const decl = parts.length ? [`transform: ${parts.join(' ')}`] : [];
-  if (ch.opacity) decl.push(`opacity: ${cssNumber(v('opacity', 1))}`);
-  return `${num(st.at * 100)}% { ${decl.join('; ')}; }`;
+/**
+ * A short name for a piece of CSS: two 32-bit FNV-1a style hashes of it (about 64 bits, so keyframes with different
+ * content never share a name), the same on the server and in the browser.
+ */
+export function cssKey(text: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x1b873593;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995);
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36);
 }
 
-/** Every motion kind compiled to its keyframes, once (StageStyles). */
-export const motionCss: string = MOTION_KINDS.map((kind) => `@keyframes bulava-m-${kind} { ${MOTION_TABLE[kind].stops.map((st) => cssStop(MOTION_TABLE[kind], st)).join(' ')} }`).join('\n');
+/** A share as a CSS percentage, three decimals, no "-0". */
+function percent(share: number): string {
+  const r = Math.round(share * 100000) / 1000;
+  return r === 0 ? '0' : `${r}%`;
+}
 
-/** The web's motion wrapper style: the kind's keyframes with the piece's amplitude, period and phase. */
-export function motionStyle(m: Motion): CSSProperties {
+/** Keyframes as the web runs them: their name (from their content), the rule, and the `animation` shorthand. */
+export interface WebKeyframes {
+  name: string;
+  css: string;
+}
+
+/**
+ * A motion as the web runs it (ADR-082): its own keyframes, every value written out, with lengths as percentages of
+ * the moving box (`box`, units: the element the animation runs on), so the server writes the same string for every
+ * screen. Pieces that move alike share keyframes by name. Returns the keyframes, the element's `animation` and its
+ * transform-origin.
+ */
+export function motionKeyframes(m: Motion, box: { w: number; h: number }): WebKeyframes & { animation: string; origin: string } {
   const def = MOTION_TABLE[m.kind];
+  const ch = channelsOf(def);
+  const amp = motionAmp(m);
+  const at = (st: MotionStop, c: MotionChannel, fallback: number) => {
+    const v = st.values[c] ?? C(fallback);
+    return v[0] + v[1] * amp;
+  };
+  const stops = def.stops
+    .map((st) => {
+      const parts: string[] = [];
+      if (ch.translate) parts.push(`translate(${percent(at(st, 'x', 0) / Math.max(1, box.w))}, ${percent(at(st, 'y', 0) / Math.max(1, box.h))})`);
+      if (ch.rotate) parts.push(`rotate(${num(at(st, 'rotate', 0))}deg)`);
+      if (ch.rotateY) parts.push(`rotateY(${num(at(st, 'rotateY', 0))}deg)`);
+      if (ch.skewY) parts.push(`skewY(${num(at(st, 'skewY', 0))}deg)`);
+      if (ch.scale) parts.push(`scale(${num(at(st, 'scaleX', 1))}, ${num(at(st, 'scaleY', 1))})`);
+      const decl = parts.length ? [`transform: ${parts.join(' ')}`] : [];
+      if (ch.opacity) decl.push(`opacity: ${num(clamp(at(st, 'opacity', 1)))}`);
+      return `${num(st.at * 100)}% { ${decl.join('; ')}; }`;
+    })
+    .join(' ');
+  const name = `bulava-mk-${cssKey(stops)}`;
   const period = Math.max(0.1, m.period);
   const delay = -((((m.phase ?? 0) % 1) + 1) % 1) * period;
-  return {
-    animation: `bulava-m-${m.kind} ${num(period)}s ${def.timing} ${num(delay)}s infinite`,
-    ['--m-amp' as string]: num(motionAmp(m)),
-    transformOrigin: def.origin,
-  };
+  return { name, css: `@keyframes ${name} { ${stops} }`, animation: `${name} ${num(period)}s ${def.timing} ${num(delay)}s infinite`, origin: def.origin };
 }
 
 // ─────────────────────────── Frames (films) ───────────────────────────
@@ -199,14 +223,31 @@ export function buildAt(kind: BuildIn, q: number): { transform: string; opacity:
   return { transform: parts.length ? parts.join(' ') : 'none', opacity: Math.round((from.opacity + (1 - from.opacity) * k) * 1000) / 1000 };
 }
 
-/** The from-states and the build animations, compiled once (StageStyles). */
-export const buildCss: string = BUILD_KINDS.map((kind) => {
-  const from = BUILD_TABLE[kind];
-  const transform = [from.y !== undefined ? `translateY(${num(from.y * 100)}%)` : '', from.scale !== undefined ? `scale(${num(from.scale)})` : ''].filter(Boolean).join(' ');
-  const decl = `${transform ? `transform: ${transform}; ` : ''}opacity: ${num(from.opacity)};`;
-  return [
-    `.bulava-unbuilt [data-build="${kind}"] { ${decl} }`,
-    `@keyframes bulava-b-${kind} { from { ${decl} } to { transform: none; opacity: 1; } }`,
-    `.bulava-build [data-build="${kind}"] { animation: bulava-b-${kind} ${num(BUILD_DURATION)}s ease-out var(--build-delay, 0s) both; }`,
-  ].join('\n');
-}).join('\n');
+/**
+ * A build-in as the web runs it (ADR-082), on the piece's own element, so no layer is made or dropped for it: the
+ * `translate` and `scale` properties, which act in the world's space after the placement transform and leave it alone
+ * (the element sits at the world's origin with transform-origin 0 0), and opacity, every value written out.
+ *  - rise and drop move the piece by BUILD_TABLE's share of its drawn height (`height`, units); percentages are of the
+ *    element's box (`box`, units), which a raster cap may have made smaller than the drawing;
+ *  - bloom grows it from `origin` (world units: its foot for a standing prop, its centre otherwise), a scale about the
+ *    world's origin with the shift that holds `origin` still (exact for an upright piece, as every building piece is);
+ *  - light starts dim, fade from nothing. `opacity` is the piece's own (a sheer prop): every build ends on it.
+ * Returns the keyframes and their from-state (`.bulava-unbuilt` holds the keyframes paused at it until
+ * `.bulava-build` plays them).
+ */
+export function buildKeyframes(
+  kind: BuildIn,
+  o: { box: { w: number; h: number }; height: number; origin: { x: number; y: number }; opacity?: number },
+): WebKeyframes & { from: { translate: string; scale: string; opacity: string } } {
+  const spec = BUILD_TABLE[kind];
+  const leaf = o.opacity ?? 1;
+  const s = spec.scale ?? 1;
+  const tx = s !== 1 ? ((1 - s) * o.origin.x) / Math.max(1, o.box.w) : 0;
+  const ty = (s !== 1 ? ((1 - s) * o.origin.y) / Math.max(1, o.box.h) : 0) + (spec.y !== undefined ? (spec.y * o.height) / Math.max(1, o.box.h) : 0);
+  const from = { translate: tx || ty ? `${percent(tx)} ${percent(ty)}` : 'none', scale: s !== 1 ? num(s) : 'none', opacity: num(spec.opacity * leaf) };
+  const fromDecl = [from.translate !== 'none' ? `translate: ${from.translate}` : '', from.scale !== 'none' ? `scale: ${from.scale}` : '', `opacity: ${from.opacity}`].filter(Boolean).join('; ');
+  const toDecl = [from.translate !== 'none' ? 'translate: 0 0' : '', from.scale !== 'none' ? 'scale: 1' : '', `opacity: ${num(leaf)}`].filter(Boolean).join('; ');
+  const body = `from { ${fromDecl}; } to { ${toDecl}; }`;
+  const name = `bulava-pb-${cssKey(body)}`;
+  return { name, css: `@keyframes ${name} { ${body} }`, from };
+}

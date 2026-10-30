@@ -63,6 +63,11 @@ export const ErrorCode = {
   OFFER_NOT_AVAILABLE: HttpStatus.CONFLICT,
   SLUG_TAKEN: HttpStatus.CONFLICT,
   EVENT_MOVED: HttpStatus.GONE,
+  /**
+   * A template retired from the catalog as a lookalike: `details.movedTo` is the key of the template kept in its place
+   * (ADR-084). A 404, so a client that does not follow it reads it as not found.
+   */
+  TEMPLATE_MOVED: HttpStatus.NOT_FOUND,
   RSVP_NOT_TAKEN: HttpStatus.FORBIDDEN,
   ALREADY_CHECKED_IN: HttpStatus.CONFLICT,
   REGISTRATION_NOT_AVAILABLE: HttpStatus.BAD_REQUEST,

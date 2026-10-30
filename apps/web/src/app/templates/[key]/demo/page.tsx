@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
+import { notFound, permanentRedirect, redirect } from 'next/navigation';
 import { TemplateDemo } from '@/components/marketing/template-demo';
-import { getTemplate } from '@/lib/server-api';
+import { getTemplate, templateMovedTo } from '@/lib/server-api';
 
 export const revalidate = 60;
 
@@ -20,7 +20,12 @@ export async function generateMetadata({ params }: { params: Promise<{ key: stri
 export default async function TemplateDemoPage({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
   const tpl = await getTemplate(key);
-  if (!tpl?.definition) notFound();
+  if (!tpl?.definition) {
+    // A design retired as a lookalike leads on to the demo of the template kept in its place (ADR-084).
+    const moved = tpl ? null : await templateMovedTo(key);
+    if (moved) permanentRedirect(`/templates/${moved}/demo`);
+    notFound();
+  }
   if (tpl.definition.type !== 'WEBSITE') redirect(`/templates/${tpl.key}`);
   return <TemplateDemo definition={tpl.definition} templateKey={tpl.key} name={tpl.name} eventType={tpl.eventTypes[0] ?? 'WEDDING'} eventTypes={tpl.eventTypes} tags={tpl.tags} />;
 }

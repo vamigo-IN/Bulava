@@ -73,7 +73,8 @@ export interface TemplateSummary {
   templateVersionId: string;
   /** What a card shows without the definition: the theme's colours, the hero section's variant and kind ("canvas" templates also make digital cards). */
   /** `look`: one design for several occasions shares it (lib/template-looks shows each once). */
-  preview?: { colors: ThemeColors | null; heroVariant: string | null; heroSection?: string | null; look?: string | null };
+  /** `card`: the template makes a digital card (a canvas opening, or a card it draws itself: the Signature 3D venue cards). */
+  preview?: { colors: ThemeColors | null; heroVariant: string | null; heroSection?: string | null; look?: string | null; card?: boolean };
   /** Lists leave definitions out (they run to megabytes); single templates and `keys` lists carry them. */
   definition?: TemplateDefinition;
 }
@@ -150,6 +151,41 @@ export async function getGalleryTemplates(): Promise<TemplateSummary[]> {
   return list.map((t) => (defs.has(t.key) ? { ...t, definition: defs.get(t.key)! } : t));
 }
 export const getTemplate = (key: string) => serverApi<TemplateSummary>(`/public/templates/${encodeURIComponent(key)}`);
+
+/** A template key as the catalog writes them (a keeper read from the API must look like one before it is a redirect). */
+const TEMPLATE_KEY = /^[a-z0-9][a-z0-9-]{0,79}$/;
+
+/**
+ * The template kept in place of a retired lookalike (ADR-084): the API answers a retired key with 404
+ * `TEMPLATE_MOVED` and `details.movedTo` while the keeper is published. Null for any other answer, so
+ * the caller's page reads as not found.
+ */
+export async function templateMovedTo(key: string): Promise<string | null> {
+  if (process.env.NEXT_PHASE === 'phase-production-build') return null;
+  try {
+    const res = await fetch(`${API}/api/v1/public/templates/${encodeURIComponent(key)}`, { headers: { accept: 'application/json' }, next: { revalidate: 60 } });
+    if (res.status !== 404) return null;
+    const body = (await res.json().catch(() => null)) as { error?: { code?: string; details?: { movedTo?: unknown } } } | null;
+    const moved = body?.error?.code === 'TEMPLATE_MOVED' ? body.error.details?.movedTo : null;
+    return typeof moved === 'string' && TEMPLATE_KEY.test(moved) && moved !== key ? moved : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One template for a cached page (the template page): null only when the API says there is no such
+ * template, an error when it cannot be reached, so a regeneration that fails keeps the last good page
+ * instead of caching a 404 (as getSitePage does).
+ */
+export async function getTemplateOrThrow(key: string): Promise<TemplateSummary | null> {
+  if (process.env.NEXT_PHASE === 'phase-production-build') return null;
+  const res = await fetch(`${API}/api/v1/public/templates/${encodeURIComponent(key)}`, { headers: { accept: 'application/json' }, next: { revalidate: 60 } });
+  if (res.status === 404) return null;
+  const body = (await res.json().catch(() => null)) as { success: boolean; data: TemplateSummary } | null;
+  if (!res.ok || !body?.success) throw new Error(`Template ${key}: API answered ${res.status}`);
+  return body.data;
+}
 export const getPlans = () => serverApi<Plan[]>('/meta/plans', { revalidate: 300 }).then((p) => p ?? []);
 /** Add-ons: one thing more for a plan, bought on its own (ADR-062). */
 export const getAddOns = () => serverApi<Plan[]>('/meta/add-ons', { revalidate: 300 }).then((p) => p ?? []);

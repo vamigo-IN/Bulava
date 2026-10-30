@@ -3,7 +3,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { ApiError } from '@/lib/api';
-import { GSAPProvider } from '@/lib/motion/gsap-provider';
 
 export function QueryProvider({ children }: { children: ReactNode }) {
   const [client] = useState(
@@ -18,9 +17,5 @@ export function QueryProvider({ children }: { children: ReactNode }) {
         },
       }),
   );
-  return (
-    <QueryClientProvider client={client}>
-      <GSAPProvider>{children}</GSAPProvider>
-    </QueryClientProvider>
-  );
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }

@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
-import { AA_TEXT, ensureContrast, fillSolidColors, FONT_FAMILIES, solidColorOf, type Artboard, type ColorRef, type Fill, type RenderContext, type ThemeColors } from '@bulava/template-schema';
+import { AA_TEXT, ensureContrast, fillSolidColors, FONT_FAMILIES, luminance, solidColorOf, TEXT_PRESS, type Artboard, type ColorRef, type Fill, type RenderContext, type ThemeColors } from '@bulava/template-schema';
+import { hex, shade, tint } from '../art/kit';
 import { artworkAssetUrl } from '../art/scenes';
 import { patternStyle } from '../ornaments';
 import { fontStack } from '../theme';
@@ -100,4 +101,42 @@ export function textureStyle(texture: Artboard['texture'], strength: number, bac
     default:
       return {};
   }
+}
+
+/** A colour with alpha, as CSS. */
+const rgba = (c: string, a: number) => {
+  const h = hex(c);
+  return `rgba(${Number.parseInt(h.slice(1, 3), 16)}, ${Number.parseInt(h.slice(3, 5), 16)}, ${Number.parseInt(h.slice(5, 7), 16)}, ${a})`;
+};
+
+/**
+ * A print finish (TEXT_PRESS; docs/cards.md) as the shadows a press leaves in the stock under it, `stock` being the
+ * colour there and `unit` one design unit as CSS. Letterpress: the ink, a light lip below and a darker edge above (the
+ * paper pressed in). Emboss and deboss: blind, the stock's own colour lifted or pressed, lit from the top left. Raised:
+ * thermography, a soft shadow below and a highlight on top. Returns the colour a blind finish sets in (else undefined)
+ * and the shadows, as text-shadow or, for foil (whose transparent letters would show a text-shadow through), as
+ * drop-shadow filters.
+ */
+export function pressStyle(kind: (typeof TEXT_PRESS)[number], stock: string, unit: string, foil: boolean): { color?: string; shadow?: string; filter?: string } {
+  if (kind === 'none') return {};
+  const dark = luminance(hex(stock)) < 0.18;
+  const at = (x: number, y: number, blur: number, color: string) => `calc(${unit} * ${x}) calc(${unit} * ${y}) calc(${unit} * ${blur}) ${color}`;
+  let shadows: string[];
+  let color: string | undefined;
+  switch (kind) {
+    case 'letterpress':
+      shadows = [at(0, 1, 0, rgba(tint(stock, dark ? 0.22 : 0.6), dark ? 0.55 : 0.9)), at(0, -0.5, 0, rgba(shade(stock, dark ? 0.5 : 0.35), 0.55))];
+      break;
+    case 'emboss':
+      color = tint(stock, dark ? 0.06 : 0.04);
+      shadows = [at(-0.6, -0.6, 0.6, `rgba(255, 255, 255, ${dark ? 0.22 : 0.65})`), at(0.7, 0.7, 0.9, `rgba(0, 0, 0, ${dark ? 0.4 : 0.16})`)];
+      break;
+    case 'deboss':
+      color = shade(stock, dark ? 0.08 : 0.04);
+      shadows = [at(-0.6, -0.6, 0.6, `rgba(0, 0, 0, ${dark ? 0.4 : 0.16})`), at(0.6, 0.6, 0.6, `rgba(255, 255, 255, ${dark ? 0.2 : 0.6})`)];
+      break;
+    default:
+      shadows = [at(0, 0.8, 1.2, 'rgba(0, 0, 0, 0.3)'), at(0, -0.35, 0, `rgba(255, 255, 255, ${dark ? 0.25 : 0.45})`)];
+  }
+  return foil ? { color, filter: shadows.map((sh) => `drop-shadow(${sh})`).join(' ') } : { color, shadow: shadows.join(', ') };
 }

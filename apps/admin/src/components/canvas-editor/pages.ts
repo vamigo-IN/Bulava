@@ -1,26 +1,29 @@
-import { FILM_BOARD, sceneBoard, type Artboard, type CanvasSection, type Scene, type TemplateDefinition } from '@bulava/template-schema';
+import { FILM_BOARD, sceneBoard, type Artboard, type CanvasSection, type CardFormat, type Scene, type TemplateDefinition } from '@bulava/template-schema';
+import { CARD_PAGE_FORMATS, cardPageBoard, removeCardFormat, takesCard, writeCardBoard } from './card-boards';
 import { emptyCanvas } from './presets';
 
 /**
  * Every board a template is drawn on, as the Design Studio's pages: a website's
- * canvas sections (phone, and desktop when it has one) and a film's or a
- * card's scenes. A scene drawn with elements (not on a board) is a page too,
- * shown as its elements laid out on a board until it is moved onto the canvas
- * (`toCanvasScene`).
+ * canvas sections (phone, and desktop when it has one), a film's or a card's
+ * scenes, and a website's digital card in each of its formats (card-boards.ts).
+ * A scene drawn with elements (not on a board) is a page too, shown as its
+ * elements laid out on a board until it is moved onto the canvas
+ * (`toCanvasScene`); a card format not drawn for the card shows the board it is
+ * fitted from until it is drawn (`drawCardFormat`).
  */
 
 export type Side = 'mobile' | 'desktop';
 
 export interface DesignPage {
-  /** `section:<id>` or `scene:<id>`. */
+  /** `section:<id>`, `scene:<id>` or `card:<format>`. */
   id: string;
-  kind: 'section' | 'scene';
-  /** The section's or the scene's own id. */
+  kind: 'section' | 'scene' | 'card';
+  /** The section's or the scene's own id, or the card's format. */
   refId: string;
   /** Its position among its kind (for labels and reordering). */
   index: number;
   sides: Side[];
-  /** A scene drawn with elements: shown, but drawn on the canvas only once moved there. */
+  /** Drawn here: a scene of film elements, or a card format fitted from another board, is shown but not drawn on until moved onto the canvas, or drawn. */
   onCanvas: boolean;
 }
 
@@ -57,6 +60,12 @@ export function designPages(def: TemplateDefinition): DesignPage[] {
   (def.scenes ?? []).forEach((scene, i) => {
     pages.push({ id: pageId('scene', scene.id), kind: 'scene', refId: scene.id, index: i, sides: ['mobile'], onCanvas: !!scene.canvas });
   });
+  // The digital card, a page per format: the board drawn for it, or the one it is fitted from.
+  if (takesCard(def)) {
+    CARD_PAGE_FORMATS.forEach((format, i) => {
+      pages.push({ id: pageId('card', format), kind: 'card', refId: format, index: i, sides: ['mobile'], onCanvas: !!def.card?.[format] });
+    });
+  }
   return pages;
 }
 
@@ -70,8 +79,12 @@ export function sceneOf(def: TemplateDefinition, page: DesignPage): Scene | null
   return page.kind === 'scene' ? ((def.scenes ?? []).find((s) => s.id === page.refId) ?? null) : null;
 }
 
+/** A card page's format. */
+export const cardFormatOf = (page: DesignPage | null): CardFormat | null => (page?.kind === 'card' ? (page.refId as CardFormat) : null);
+
 /** The board a page shows on a side (a section without a desktop board shows its phone board). */
 export function pageBoard(def: TemplateDefinition, page: DesignPage, side: Side): Artboard | null {
+  if (page.kind === 'card') return cardPageBoard(def, page.refId as CardFormat);
   if (page.kind === 'section') {
     const canvas = sectionOf(def, page);
     if (!canvas) return null;
@@ -85,6 +98,11 @@ export function pageBoard(def: TemplateDefinition, page: DesignPage, side: Side)
 
 /** Writes a page's board into a draft (the Studio's `edit` validates the whole definition after). */
 export function writeBoard(draft: TemplateDefinition, page: DesignPage, side: Side, board: Artboard): void {
+  if (page.kind === 'card') {
+    // A card format still fitted is drawn by its first change, as a scene of elements moves onto the canvas.
+    writeCardBoard(draft, page.refId as CardFormat, board);
+    return;
+  }
   if (page.kind === 'section') {
     const at = locateSection(draft, page.refId);
     const section = at ? draft.website!.pages[at.pi]!.sections[at.si]! : null;
@@ -141,8 +159,9 @@ export function addBoardPage(draft: TemplateDefinition, after: DesignPage | null
   return page;
 }
 
-/** A copy of a page, right after it. */
+/** A copy of a page, right after it (a card's formats are fixed: never copied). */
 export function duplicatePage(draft: TemplateDefinition, page: DesignPage): string | null {
+  if (page.kind === 'card') return null;
   if (page.kind === 'section') {
     const at = locateSection(draft, page.refId);
     if (!at) return null;
@@ -159,8 +178,13 @@ export function duplicatePage(draft: TemplateDefinition, page: DesignPage): stri
   return pageId('scene', id);
 }
 
-/** Removes a page; refused for the last scene of a film and the last section of a website. */
+/**
+ * Removes a page; refused for the last scene of a film and the last section of
+ * a website. A card format stays a page: removing it removes its drawing, and
+ * it is fitted again.
+ */
 export function removePage(draft: TemplateDefinition, page: DesignPage): boolean {
+  if (page.kind === 'card') return removeCardFormat(draft, page.refId as CardFormat);
   if (page.kind === 'section') {
     const at = locateSection(draft, page.refId);
     if (!at) return false;
@@ -177,8 +201,9 @@ export function removePage(draft: TemplateDefinition, page: DesignPage): boolean
   return true;
 }
 
-/** Moves a page one place earlier or later among its kind. */
+/** Moves a page one place earlier or later among its kind (a card's formats keep their order). */
 export function movePage(draft: TemplateDefinition, page: DesignPage, by: -1 | 1): void {
+  if (page.kind === 'card') return;
   if (page.kind === 'section') {
     const at = locateSection(draft, page.refId);
     if (!at) return;

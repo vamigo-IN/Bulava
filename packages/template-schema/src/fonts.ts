@@ -125,6 +125,16 @@ export const FONT_PAIRINGS: readonly FontPairing[] = [
       script: { family: 'Beau Rivage', scripts: ['Latn'], fallbacks: deva.script },
     },
   },
+  {
+    // Letterpress stationery (docs/cards.md): Italiana's high-contrast capitals, Cormorant Garamond to read, Pinyon Script for names.
+    key: 'press',
+    label: 'Letterpress',
+    fonts: {
+      heading: { family: 'Italiana', scripts: ['Latn'], fallbacks: deva.serif },
+      body: { family: 'Cormorant Garamond', scripts: ['Latn'], fallbacks: deva.serif },
+      script: { family: 'Pinyon Script', scripts: ['Latn'], fallbacks: deva.script },
+    },
+  },
 ];
 
 export function fontPairing(key: string | undefined): FontPairing | undefined {

@@ -1,6 +1,6 @@
 import { Injectable, type OnApplicationBootstrap } from '@nestjs/common';
-import type { Prisma, TemplateTier, TemplateType } from '@bulava/database';
-import { designLook, type Artboard, type ThemeColors } from '@bulava/template-schema';
+import { TEMPLATE_MOVED_TO, type Prisma, type TemplateTier, type TemplateType } from '@bulava/database';
+import { designLook, familyLook, type Artboard, type ThemeColors } from '@bulava/template-schema';
 import { FEATURE_KEYS, z } from '@bulava/validation';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import { RedisService } from '../../infrastructure/redis/redis.service';
@@ -23,7 +23,7 @@ export const TemplateListQuerySchema = z.object({
 });
 export type TemplateListQuery = z.infer<typeof TemplateListQuerySchema>;
 
-const LIST_CACHE_KEY = 'cache:templates:published:v4';
+const LIST_CACHE_KEY = 'cache:templates:published:v6';
 const LIST_TTL_SECONDS = 600;
 /** A published version never changes (Studio edits make a new draft), so its definition caches for long. */
 const definitionKey = (versionId: string) => `cache:templates:definition:${versionId}`;
@@ -48,22 +48,85 @@ export interface TemplateSummary {
   /**
    * What a gallery card shows without the definition: the theme's colours, the
    * hero section's variant, the opening section's kind ("canvas" templates can
-   * also become digital cards), and the design's look (designLook: templates
-   * sharing one are the same design, for different occasions; galleries show
-   * each look once).
+   * also become digital cards), whether the template makes a digital card (a
+   * canvas opening, or a phone board drawn for its card: docs/cards.md), and the
+   * design's look (galleryLooks: templates sharing one read as the same
+   * thumbnail, for different occasions; galleries show each look once).
    */
-  preview: { colors: Record<string, string> | null; heroVariant: string | null; heroSection: string | null; look: string | null };
+  preview: { colors: Record<string, string> | null; heroVariant: string | null; heroSection: string | null; card: boolean; look: string | null };
   definition?: unknown;
 }
 
-/** The design's look from the parts of its definition the list reads (null for designs without an illustrated canvas opening). */
-function lookOf(row: { colors: Record<string, string> | null; heroSection: string | null; background: unknown; art: unknown[] | null } | undefined): string | null {
-  if (!row || row.heroSection !== 'canvas' || !row.colors || !row.background || !row.art?.length) return null;
+/** The parts of a definition a gallery card reads, selected in the database (whole definitions run to megabytes). */
+export interface TemplateCardRow {
+  colors: Record<string, string> | null;
+  heroVariant: string | null;
+  heroSection: string | null;
+  /** The canvas opening's phone artboard: its background, size and illustrated layers (ornaments and scenes). */
+  background: unknown;
+  art: unknown[] | null;
+  width: number | null;
+  height: number | null;
+  /** A phone board drawn for the template's card (definition.card.phone). */
+  hasCardBoard?: boolean | null;
+}
+
+function boardOf(row: TemplateCardRow): Pick<Artboard, 'layers' | 'background' | 'width' | 'height'> | null {
+  if (row.heroSection !== 'canvas' || !row.colors || !row.background || !row.art?.length || !row.width || !row.height) return null;
+  return { layers: row.art as Artboard['layers'], background: row.background as Artboard['background'], width: row.width, height: row.height };
+}
+
+/**
+ * What a thumbnail reads as: a canvas design's family (familyLook: its subject,
+ * scenes and large art where they sit, on light or dark stock, whatever its
+ * colours and trims), or a hand-made website's hero scene (every Signature 3D
+ * stage is its own). Null: no look, always shown.
+ */
+function familyOf(row: TemplateCardRow): string | null {
+  const board = boardOf(row);
+  if (board) {
+    try {
+      const family = familyLook(board, row.colors as ThemeColors);
+      return family ? `family:${family}` : null;
+    } catch {
+      return null;
+    }
+  }
+  return row.heroSection === 'hero' && row.heroVariant && row.heroVariant !== 'stage' ? `hero:${row.heroVariant}` : null;
+}
+
+/** A canvas design's exact look (designLook): its illustrations where they sit. */
+function designOf(row: TemplateCardRow): string | null {
+  const board = boardOf(row);
+  if (!board) return null;
   try {
-    return designLook({ layers: row.art as Artboard['layers'], background: row.background as Artboard['background'] }, row.colors as ThemeColors);
+    const design = designLook(board, row.colors as ThemeColors);
+    return design ? `design:${design}` : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Each template's gallery look (preview.look; the web shows each look once,
+ * picking the version for the occasion asked for). Two templates of one
+ * category never share a look: where their families meet (designs of other
+ * faiths, different art the family reads alike, or two hand-made websites on
+ * one hero, which the catalog tests allow), each keeps its exact design's look
+ * (a hand-made website: none), so neither is hidden from its occasion.
+ */
+export function galleryLooks(templates: ReadonlyArray<{ category: string; row: TemplateCardRow | undefined }>): Array<string | null> {
+  const families = templates.map((t) => (t.row ? familyOf(t.row) : null));
+  const shared = new Map<string, number>();
+  const where = (i: number) => `${templates[i]!.category}\n${families[i]}`;
+  families.forEach((family, i) => {
+    if (family) shared.set(where(i), (shared.get(where(i)) ?? 0) + 1);
+  });
+  return families.map((family, i) => {
+    if (!family) return null;
+    const row = templates[i]!.row!;
+    return (shared.get(where(i)) ?? 0) > 1 ? designOf(row) : family;
+  });
 }
 
 /**
@@ -106,17 +169,19 @@ export class TemplatesService implements OnApplicationBootstrap {
     // Only the parts of each definition a card shows, read in the database.
     const ids = published.map((r) => r.currentVersion!.id);
     const looks = ids.length
-      ? await this.prisma.$queryRaw<
-          Array<{ id: string; colors: Record<string, string> | null; heroVariant: string | null; heroSection: string | null; background: unknown; art: unknown[] | null }>
-        >`
+      ? await this.prisma.$queryRaw<Array<TemplateCardRow & { id: string }>>`
           SELECT "id", "definition"->'theme'->'colors' AS "colors", "definition" #>> '{website,pages,0,sections,0,variant}' AS "heroVariant",
             "definition" #>> '{website,pages,0,sections,0,section}' AS "heroSection",
             "definition" #> '{website,pages,0,sections,0,canvas,mobile,background}' AS "background",
-            jsonb_path_query_array("definition", '$.website.pages[0].sections[0].canvas.mobile.layers[*] ? (@.kind == "ornament" || @.kind == "scene")') AS "art"
+            ("definition" #>> '{website,pages,0,sections,0,canvas,mobile,width}')::float8 AS "width",
+            ("definition" #>> '{website,pages,0,sections,0,canvas,mobile,height}')::float8 AS "height",
+            jsonb_path_query_array("definition", '$.website.pages[0].sections[0].canvas.mobile.layers[*] ? (@.kind == "ornament" || @.kind == "scene")') AS "art",
+            ("definition" #> '{card,phone}') IS NOT NULL AS "hasCardBoard"
           FROM "template_versions" WHERE "id" = ANY(${ids}::uuid[])`
       : [];
     const look = new Map(looks.map((l) => [l.id, l]));
-    const list: TemplateSummary[] = published.map((r) => ({
+    const galleryLook = galleryLooks(published.map((r) => ({ category: r.category, row: look.get(r.currentVersion!.id) })));
+    const list: TemplateSummary[] = published.map((r, i) => ({
       id: r.id,
       key: r.key,
       name: r.name,
@@ -136,7 +201,8 @@ export class TemplatesService implements OnApplicationBootstrap {
         colors: look.get(r.currentVersion!.id)?.colors ?? null,
         heroVariant: look.get(r.currentVersion!.id)?.heroVariant ?? null,
         heroSection: look.get(r.currentVersion!.id)?.heroSection ?? null,
-        look: lookOf(look.get(r.currentVersion!.id)),
+        card: look.get(r.currentVersion!.id)?.heroSection === 'canvas' || look.get(r.currentVersion!.id)?.hasCardBoard === true,
+        look: galleryLook[i] ?? null,
       },
     }));
     await this.redis.client.set(LIST_CACHE_KEY, JSON.stringify(list), 'EX', LIST_TTL_SECONDS).catch(() => undefined);
@@ -189,8 +255,14 @@ export class TemplatesService implements OnApplicationBootstrap {
   }
 
   async getByKey(key: string): Promise<TemplateSummary> {
-    const found = (await this.summaries()).find((t) => t.key === key);
-    if (!found) throw AppError.notFound('Template');
+    const all = await this.summaries();
+    const found = all.find((t) => t.key === key);
+    if (!found) {
+      // A template retired from the catalog as a lookalike leads to the one kept in its place, while that one is published (ADR-084).
+      const movedTo = Object.hasOwn(TEMPLATE_MOVED_TO, key) ? TEMPLATE_MOVED_TO[key] : undefined;
+      if (movedTo && all.some((t) => t.key === movedTo)) throw new AppError('TEMPLATE_MOVED', 'This design is now part of another template.', { movedTo });
+      throw AppError.notFound('Template');
+    }
     const defs = await this.definitions([found.templateVersionId]);
     return { ...found, definition: defs.get(found.templateVersionId) };
   }

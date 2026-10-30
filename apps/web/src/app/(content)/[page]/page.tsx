@@ -76,7 +76,7 @@ function Document({ sections, related }: { sections: Section[]; related: PublicS
   return (
     <div className="mx-auto mt-12 grid max-w-6xl gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
       <nav aria-label={t('content.onThisPage')} className="hidden lg:block">
-        <div className="clay-inset sticky top-28 max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-[1.5rem] p-4" data-lenis-prevent>
+        <div className="clay-inset sticky top-28 max-h-[calc(100dvh-8rem)] overflow-y-auto rounded-[1.5rem] p-4">
           <p className="eyebrow px-2 text-brand-700">{t('content.onThisPage')}</p>
           {index}
         </div>

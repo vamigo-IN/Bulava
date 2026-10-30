@@ -47,8 +47,9 @@ export interface RsvpStyle {
 }
 
 /**
- * A pill reading RSVP over a panel with Accept | Decline. On websites each of
- * the three is a button to the RSVP form; on a card the printed words stay.
+ * A pill reading RSVP over a panel with Accept | Decline, website only: each of the three is a button to the RSVP
+ * form. A card prints a reply line in its place (`visibleWhen.surfaces`, docs/cards.md): a still card has nothing
+ * to press.
  */
 export function rsvpBlock(s: RsvpStyle): LayerInput[] {
   const k = s.scale ?? 1;
@@ -68,7 +69,9 @@ export function rsvpBlock(s: RsvpStyle): LayerInput[] {
     widget(id, { type: 'button', label: t(key), action: 'rsvp', fill: s.panel, color: s.ink, font: s.font, size, weight: 500, radius: 8 * k, shadow: false }, at(x, row, half, 26 * k), { animation: { entrance: 'fade', delaySec: sec(d + 0.15) } });
   const left = s.cx - bw / 2 + 6 * k;
   const right = s.cx + 4 * k;
-  return [
+  const website = { visibleWhen: { surfaces: ['website' as const] } };
+  const card = { visibleWhen: { surfaces: ['card' as const] } };
+  const block: LayerInput[] = [
     shape('rsvp-panel', 'rect', at(s.cx - bw / 2, top, bw, bh), { fill: { type: 'color', color: s.panel }, stroke: { width: 1 * k, color: s.metal }, radius: 12 * k, animation: { entrance: 'fadeUp', delaySec: sec(d) } }),
     ...words('rsvp-accept', 'template.rsvp.accept', left),
     ...words('rsvp-decline', 'template.rsvp.decline', right),
@@ -77,6 +80,11 @@ export function rsvpBlock(s: RsvpStyle): LayerInput[] {
     button('rsvp-decline', 'template.rsvp.decline', right),
     shape('rsvp-pill', 'rect', at(s.cx - pw / 2, s.y - 6 * k, pw, ph), { fill: { type: 'gradient', gradient: { from: s.pill[0], to: s.pill[1], angle: 180 } }, stroke: { width: 0.8 * k, color: s.metal }, radius: 999, shadow: true, animation: { entrance: 'pop', delaySec: sec(d + 0.05) } }),
     text('rsvp-title', t('invitation.rsvp'), at(s.cx - pw / 2, s.y - 6 * k, pw, ph), { font: s.font, size: 17 * k, weight: 700, color: s.pillInk, letterSpacing: 0.08 }, { animation: { entrance: 'fade', delaySec: sec(d + 0.1) } }),
+  ];
+  return [
+    ...block.map((layer) => ({ ...layer, ...website })),
+    shape('reply-rule', 'rect', at(s.cx - 34 * k, top + 12 * k, 68 * k, Math.max(1, 0.8 * k)), { fill: { type: 'color', color: s.metal }, ...card }),
+    text('reply-line', t('template.card.reply'), at(s.cx - bw / 2, top + 18 * k, bw, 26 * k), { font: 'heading', italic: true, size: (s.size ?? 15) * k, color: s.ink, letterSpacing: 0.02 }, card),
   ];
 }
 

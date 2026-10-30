@@ -39,6 +39,7 @@ export const hiLatn: Catalog = {
   'register.messagesNote': 'Aapka confirmation aur hosts ke updates yahan diye gaye email address aur WhatsApp number par bheje jaayenge.',
   'register.redirecting': 'Aapka invitation khul raha hai…',
   'template.intro.zipper': 'Kholne ke liye tag neeche kheenchiye',
+  'template.card.reply': 'Kripya parivaar ko apne aane ki soochna dein',
   'template.intro.ribbon': 'Kholne ke liye ribbon kheenchiye',
   'template.intro.arrival': 'Pravesh ke liye tap kijiye',
   'template.intro.doorway': 'Dwaar kholne ke liye tap kijiye',

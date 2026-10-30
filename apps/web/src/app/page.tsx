@@ -49,7 +49,7 @@ import { SceneCoverflow, type CoverflowItem } from '@/components/marketing/scene
 import { SectionHeading, SiteFooter, SiteHeader } from '@/components/marketing/site-chrome';
 import { StageCarousel, type StageItem } from '@/components/marketing/stage-carousel';
 import { SiteStructuredData } from '@/components/marketing/structured-data';
-import { TemplateCard, TemplatePhone } from '@/components/marketing/template-card';
+import { FilmPoster, TemplateCard, TemplatePhone } from '@/components/marketing/template-card';
 import { TemplateExplorer, type ExplorerItem } from '@/components/marketing/template-explorer';
 import { VideoShowcase } from '@/components/marketing/video-showcase';
 import { MagneticButton } from '@/lib/motion/magnetic-button';
@@ -233,6 +233,9 @@ export default async function HomePage() {
     2,
   );
   const heroImage = heroLive ? fullPreview(heroLive.key) : null;
+  // The hero's phones stand beside the headline on large screens (preloaded there) and below it on
+  // phones, where they wait for the layout instead of competing with the page's scripts.
+  const heroPreloads = [heroImage?.src, ...heroBack.map((w) => cardPreview(w.key))].filter((src): src is string => !!src);
   const films = withPicks(showcase.videos, videos, videos, 3);
   const [spotlight] = withPicks(showcase.spotlight, websites, [websites.find((w) => w.featured && w.tier === 'SIGNATURE'), websites[0]], 1);
   // Definitions only where the live renderer draws (the hero phone without its image, and the films),
@@ -288,6 +291,9 @@ export default async function HomePage() {
   return (
     <>
       <SiteStructuredData config={siteConfig} origin={process.env.WEB_ORIGIN || 'http://localhost:3000'} />
+      {heroPreloads.map((src) => (
+        <link key={src} rel="preload" as="image" href={src} media="(min-width: 1024px)" />
+      ))}
       <SiteHeader />
       <main>
         {/* ───── Act one: hero, traditions, illustrated scenes ───── */}
@@ -297,7 +303,7 @@ export default async function HomePage() {
             <div className="absolute -top-[22%] right-[-14%] h-[860px] w-[860px] animate-drift rounded-full bg-[radial-gradient(closest-side,rgba(233,200,127,0.42),rgba(240,212,196,0.3)_55%,transparent)]" />
             <div className="absolute top-[32%] -left-[20%] h-[640px] w-[640px] rounded-full bg-[radial-gradient(closest-side,rgba(168,58,71,0.09),transparent)]" />
           </div>
-          <Parallax speed={0.35} className="absolute -top-44 -left-52 -z-10 w-[620px] text-gold-500 opacity-[0.08]">
+          <Parallax className="absolute -top-44 -left-52 -z-10 w-[620px] text-gold-500 opacity-[0.08]">
             <Mandala className="w-full animate-spin-slow" />
           </Parallax>
 
@@ -323,7 +329,7 @@ export default async function HomePage() {
                   </Link>
                 </MagneticButton>
                 {heroLive ? (
-                  <Link href={`/templates/${heroLive.key}/demo`} className={SECONDARY_CTA}>
+                  <Link href={`/templates/${heroLive.key}/demo`} prefetch={false} className={SECONDARY_CTA}>
                     <span className="icon-3d size-9 rounded-xl">
                       <Play aria-hidden className="size-3.5 translate-x-px fill-current" />
                     </span>
@@ -344,8 +350,8 @@ export default async function HomePage() {
                   liveLabel={t('home.hero.live')}
                   chips={{ opened: t('home.hero.chip.opened'), rsvp: t('home.hero.chip.rsvp'), event: t('home.hero.chip.event') }}
                   back={[
-                    heroBack[0] ? <TemplatePhone key="back-0" template={heroBack[0]} width={200} height={400} sections={1} priority /> : null,
-                    heroBack[1] ? <TemplatePhone key="back-1" template={heroBack[1]} width={200} height={400} sections={1} priority /> : null,
+                    heroBack[0] ? <TemplatePhone key="back-0" template={heroBack[0]} width={200} height={400} sections={1} /> : null,
+                    heroBack[1] ? <TemplatePhone key="back-1" template={heroBack[1]} width={200} height={400} sections={1} /> : null,
                   ]}
                 />
               ) : null}
@@ -495,7 +501,7 @@ export default async function HomePage() {
                     <div aria-hidden="true" className="absolute top-1/2 left-1/2 -z-10 aspect-square w-[120%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.75),transparent_70%)]" />
                     <Mandala className="pointer-events-none absolute top-1/2 left-1/2 -z-10 w-[560px] -translate-x-1/2 -translate-y-1/2 animate-spin-slow text-gold-500 opacity-[0.14]" />
                     <TiltCard className="rounded-[2.2rem]" max={8}>
-                      <Link href={`/templates/${spotlight.key}`} data-cursor="view" className="block rounded-[2.2rem]" aria-label={spotlight.name}>
+                      <Link href={`/templates/${spotlight.key}`} prefetch={false} data-cursor="view" className="block rounded-[2.2rem]" aria-label={spotlight.name}>
                         <TemplatePhone template={spotlight} width={280} height={540} sections={4} />
                       </Link>
                     </TiltCard>
@@ -517,7 +523,7 @@ export default async function HomePage() {
                       ))}
                     </ul>
                     <div className="mt-10 flex flex-wrap items-center gap-4">
-                      <Link href={`/templates/${spotlight.key}`} className="btn-3d group/cta min-h-13 rounded-2xl px-7">
+                      <Link href={`/templates/${spotlight.key}`} prefetch={false} className="btn-3d group/cta min-h-13 rounded-2xl px-7">
                         {t('template.view')}
                         <ArrowRight aria-hidden className="size-4 transition-transform duration-300 group-hover/cta:translate-x-1" />
                       </Link>
@@ -536,7 +542,7 @@ export default async function HomePage() {
             <div className="absolute -top-40 left-1/2 h-[700px] w-[1100px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(233,200,127,0.3),transparent)]" />
             <div className="absolute right-[-15%] bottom-[10%] h-[620px] w-[620px] rounded-full bg-[radial-gradient(closest-side,rgba(168,58,71,0.07),transparent)]" />
           </div>
-          <Parallax speed={0.3} className="absolute top-[38%] -right-56 -z-10 w-[640px] text-gold-500 opacity-[0.07]">
+          <Parallax className="absolute top-[38%] -right-56 -z-10 w-[640px] text-gold-500 opacity-[0.07]">
             <Mandala className="w-full animate-spin-slow" />
           </Parallax>
 
@@ -550,7 +556,14 @@ export default async function HomePage() {
                   playLabel={t('home.video.play')}
                   templates={films
                     .filter((v) => videoDefinitions.has(v.key))
-                    .map((v) => ({ key: v.key, name: v.name, eventType: v.eventTypes[0] ?? 'WEDDING', definition: videoDefinitions.get(v.key)! }))}
+                    .map((v) => ({
+                      key: v.key,
+                      name: v.name,
+                      eventType: v.eventTypes[0] ?? 'WEDDING',
+                      definition: videoDefinitions.get(v.key)!,
+                      // The phone's screen (244 × 434 less its 7 px borders).
+                      poster: <FilmPoster template={{ ...v, definition: v.definition ?? videoDefinitions.get(v.key)! }} width={230} height={420} />,
+                    }))}
                 />
               </div>
             </section>

@@ -23,7 +23,7 @@ export function NewPreview({ eventTypeKey, liked, start, busy, onCreate }: { eve
   const list = useTemplateList(kind === 'FILM' ? 'VIDEO' : 'WEBSITE', eventTypeKey);
 
   const templates = useMemo(() => {
-    const all = (list.data ?? []).filter((tpl) => !tpl.tags.includes('blank') && (kind !== 'CARD' || tpl.preview?.heroSection === 'canvas'));
+    const all = (list.data ?? []).filter((tpl) => !tpl.tags.includes('blank') && (kind !== 'CARD' || (tpl.preview?.card ?? tpl.preview?.heroSection === 'canvas')));
     const needle = q.trim().toLowerCase();
     const found = needle ? all.filter((tpl) => tpl.name.toLowerCase().includes(needle)) : all;
     // The design the customer liked comes first.

@@ -7,7 +7,6 @@ import type { CoverMotion } from './covers3d';
 import {
   DRAG_COMMIT,
   fitStart,
-  idlePose,
   INTRO_DONE_EVENT,
   OPENING_DRAG,
   OPENING_MARKS,
@@ -22,7 +21,7 @@ import {
   type StageViewBox,
 } from './openings';
 import type { CameraPose, Vec3 } from './types';
-import { num, perspectiveOf, u } from './units';
+import { perspectiveOf } from './units';
 
 /**
  * A stage opening on the web (final.md §3.2, §4): the overlay draws no stage.
@@ -39,6 +38,11 @@ import { num, perspectiveOf, u } from './units';
  * finishes when let go past a third of it) or a scroll of the wheel. Set art
  * never enters this module: it reads `data-pose`, `data-at` and the cover's
  * hinge lines (the plan the server computed).
+ *
+ * The camera runs on the compositor (ADR-082): every element the opening moves
+ * gets one Web Animation sampled from the opening's pure state, so a phone's
+ * main thread is free while the camera flies and no layer is made, dropped or
+ * re-rastered on the way.
  */
 
 /** What the server knows of a page's stage opening (renderer.tsx): plain data for the client. */
@@ -77,8 +81,10 @@ export interface StageOpeningProps {
 const BUILD_CLEAR_MS = 2500;
 const SPRING_MS = 420;
 const READY_MS = 300;
-/** The most one frame may move an opening on (ms). */
-const MAX_FRAME_MS = 100;
+/** Points sampled along each element's path: the animations' keyframes (linear between, as the opening's own curves are smooth). */
+const SAMPLES = 72;
+/** The share of an opening over which the waiting sway settles once the guest starts it (as it did with q). */
+const SWAY_OUT = 0.2;
 
 type Phase = 'idle' | 'drag' | 'wheel' | 'spring' | 'play' | 'done';
 
@@ -98,9 +104,6 @@ interface CoverEl {
   /** The server's opacity (sheer silk): multiplied into every frame's. */
   base: number;
   style: string | null;
-  transform: string;
-  opacity: string;
-  visible: boolean;
 }
 
 const parseAt = (s: string | undefined): Vec3 | undefined => {
@@ -135,20 +138,25 @@ function viewOf(stage: HTMLElement): StageViewBox {
   return box.width < 1 || box.height < 1 ? { w: 1200, h: 800 } : viewIn(box.width, box.height);
 }
 
-/** A set piece that waits off the picture while the opening plays (its own opacity multiplied in). */
+/**
+ * A set piece that waits off the picture while the opening plays: the element that fades (the piece itself, or for a
+ * hung piece that also builds in its `[data-enter-fade]` layer, StageView) and the piece's own opacity, multiplied in.
+ */
 interface EnterEl {
   id: string;
   el: HTMLElement;
   base: number;
-  opacity: string;
 }
 
 const ease = (t: number) => 1 - (1 - t) ** 3;
 const fmt = (n: number) => String(Math.round(n * 1000) / 1000);
 
 /**
- * The opening's engine, imperative on purpose: one requestAnimationFrame loop
- * writes the hero's DOM directly (no React renders per frame).
+ * The opening's engine, imperative on purpose (no React renders). Every element the opening moves (the world's
+ * camera, the lens's zoom, each cover piece, the entering walls, ceilings and hung pieces, the house lights, the glow
+ * and the veil) gets one Web Animation whose keyframes are the opening's own pure state (openingPose, openingState,
+ * openingLight) sampled along q, lengths in px. A tap plays them all on the compositor; a finger or the wheel scrubs
+ * them by setting their time. While it waits, the look sways (StageStyles, `data-opening-state="waiting"`).
  */
 function createController(o: {
   kind: StageIntro;
@@ -171,7 +179,7 @@ function createController(o: {
   const look = stage.querySelector<HTMLElement>('.bulava-stage-look');
   const poses = posesFrom(stage);
   const coverNodes = world ? Array.from(world.querySelectorAll<HTMLElement>('[data-cover]')) : [];
-  if (!world || !lens || !rig || !look || !poses || !coverNodes.length) return null;
+  if (!world || !lens || !rig || !look || !poses || !coverNodes.length || typeof world.animate !== 'function') return null;
 
   const kind = o.kind;
   const set = { poses };
@@ -189,23 +197,28 @@ function createController(o: {
       fades: el.hasAttribute('data-fade'),
     };
     const base = el.style.opacity === '' ? 1 : Number(el.style.opacity);
-    return { el, info, base: Number.isFinite(base) ? base : 1, style: el.getAttribute('style'), transform: '', opacity: '', visible: false };
+    return { el, info, base: Number.isFinite(base) ? base : 1, style: el.getAttribute('style') };
   });
   const infos = covers.map((c) => c.info);
   // The set's planes that wait off the picture while their front ends are on screen, and its hung pieces with them.
   const enter = o.plan.enter;
   const entering: EnterEl[] = [];
   for (const id of enter ? [...enter.edges.map((e) => e.id), ...enter.hangs] : []) {
-    const el = world.querySelector<HTMLElement>(`[data-piece="${id}"]:not([data-cover])`);
-    if (!el) continue;
+    const piece = world.querySelector<HTMLElement>(`[data-piece="${id}"]:not([data-cover])`);
+    if (!piece) continue;
+    // A piece that also builds in fades on its own layer, so the build-in's fade (on the piece) multiplies with it.
+    const layer = piece.querySelector<HTMLElement>(':scope > [data-enter-fade], :scope > div > [data-enter-fade]');
+    const el = layer ?? piece;
     saved.set(el, el.getAttribute('style'));
-    const base = el.style.opacity === '' ? 1 : Number(el.style.opacity);
-    entering.push({ id, el, base: Number.isFinite(base) ? base : 1, opacity: el.style.opacity });
+    const base = (layer || piece.style.opacity === '') ? 1 : Number(piece.style.opacity);
+    entering.push({ id, el, base: Number.isFinite(base) ? base : 1 });
   }
   let view = viewOf(stage);
   const marks = OPENING_MARKS[kind];
   const drag = OPENING_DRAG[kind];
   const commitAt = drag.max * DRAG_COMMIT;
+  const duration = OPENING_MS[kind];
+  const restFov = poses.rest.fov;
 
   const startOf = (): CameraPose => {
     const start = openingStart(kind, set);
@@ -213,7 +226,6 @@ function createController(o: {
     return o.plan.fit && half ? fitStart(start, o.plan.fit, half) : start;
   };
   let start = startOf();
-  let fov = '';
 
   let phase: Phase = 'idle';
   let q = 0; // what is drawn
@@ -227,69 +239,95 @@ function createController(o: {
   let started = false;
   let frame = 0;
   let disposed = false;
-  const shown = performance.now();
-  let last = shown;
+  let anims: Animation[] = [];
+  let swayOut: Animation | null = null;
+  const timers: number[] = [];
 
-  const write = (now: number) => {
-    const t = (now - shown) / 1000;
-    const pose = idlePose(openingPose(kind, q, start, poses.rest), t, q);
-    const st = openingState(kind, q, set, { covers: { pieces: infos, motion: o.plan.motion, ...(enter ? { enter } : {}) }, pose, view });
-    world.style.transform = poseTransform(pose);
-    const f = num(pose.fov);
-    if (f !== fov) {
-      fov = f;
-      lens.style.perspective = u(perspectiveOf(pose.fov));
+  /** (Re)builds every element's animation from the opening's pure state, paused at the current q, lengths in px. */
+  const timelines = () => {
+    for (const a of anims) a.cancel();
+    const box = getComputedStyle(stage);
+    const w = Number.parseFloat(box.width);
+    const h = Number.parseFloat(box.height);
+    const px = `${Math.round((w > 0 && h > 0 ? Math.max(h / 800, w / 1200) : 1) * 100000) / 100000}px`;
+    const lit = (t: string) => t.replace(/var\(--u\)/g, px);
+    const pRest = perspectiveOf(restFov);
+    const worldKf: Keyframe[] = [];
+    const lensKf: Keyframe[] = [];
+    const coverKf: Keyframe[][] = covers.map(() => []);
+    const enterKf: Keyframe[][] = entering.map(() => []);
+    const dimKf: Keyframe[] = [];
+    const glowKf: Keyframe[] = [];
+    const veilKf: Keyframe[] = [];
+    for (let i = 0; i <= SAMPLES; i++) {
+      const at = i / SAMPLES;
+      const pose = openingPose(kind, at, start, poses.rest);
+      const st = openingState(kind, at, set, { covers: { pieces: infos, motion: o.plan.motion, ...(enter ? { enter } : {}) }, pose, view });
+      // The camera at the rest lens; a change of lens is the picture scaled about the horizon point (a pinhole's zoom).
+      worldKf.push({ offset: at, transform: lit(poseTransform({ ...pose, fov: restFov })) });
+      lensKf.push({ offset: at, transform: `scale(${fmt(perspectiveOf(pose.fov) / pRest)})` });
+      covers.forEach((c, k) => {
+        const s = st.pieces[c.info.id];
+        const opacity = (s?.opacity ?? 1) * c.base;
+        coverKf[k]!.push({ offset: at, transform: lit(s?.transform ?? c.info.placement), opacity: opacity < 0.002 ? 0 : Math.min(1, Number(fmt(opacity))) });
+      });
+      entering.forEach((e, k) => enterKf[k]!.push({ offset: at, opacity: Math.min(1, Number(fmt((st.pieces[e.id]?.opacity ?? 1) * e.base))) }));
+      const light = openingLight(kind, at);
+      dimKf.push({ offset: at, opacity: light.dim });
+      glowKf.push({ offset: at, opacity: light.glow, transform: `scale(${fmt(light.spread)}, 1)` });
+      veilKf.push({ offset: at, opacity: light.veil });
     }
-    for (const c of covers) {
-      const s = st.pieces[c.info.id];
-      if (!s) continue;
-      const opacity = (s.opacity ?? 1) * c.base;
-      const visible = opacity > 0.002;
-      if (visible !== c.visible) {
-        c.visible = visible;
-        c.el.style.visibility = visible ? 'visible' : 'hidden';
-      }
-      if (!visible) continue;
-      if (s.transform && s.transform !== c.transform) {
-        c.transform = s.transform;
-        c.el.style.transform = s.transform;
-      }
-      const op = opacity >= 0.999 ? '' : fmt(opacity);
-      if (op !== c.opacity) {
-        c.opacity = op;
-        c.el.style.opacity = op;
-      }
-    }
-    for (const e of entering) {
-      const fade = st.pieces[e.id]?.opacity ?? 1;
-      const op = fade >= 0.999 ? (e.base < 1 ? fmt(e.base) : '') : fmt(fade * e.base);
-      if (op !== e.opacity) {
-        e.opacity = op;
-        e.el.style.opacity = op;
-      }
-    }
-    const light = openingLight(kind, q);
-    if (o.dim) o.dim.style.opacity = fmt(light.dim);
-    if (o.glow) {
-      o.glow.style.opacity = fmt(light.glow);
-      o.glow.style.transform = light.spread === 1 ? '' : `scale(${fmt(light.spread)}, 1)`;
-    }
-    if (veil) veil.style.opacity = fmt(light.veil);
-    if (phase === 'play') {
-      if (!built && q >= marks.build) {
-        built = true;
-        stage.classList.remove('bulava-unbuilt');
-        stage.classList.add('bulava-build');
-        // Outlives the overlay on purpose: the set finishes building after the opening is gone.
-        window.setTimeout(() => stage.classList.remove('bulava-build'), BUILD_CLEAR_MS);
-      }
-      if (!typed && q >= marks.type) {
-        typed = true;
-        words?.classList.remove('bulava-type-pre');
-        words?.classList.add('bulava-type');
-      }
-    }
-    if (!started && (q > 0.03 || phase === 'play')) {
+    anims = [];
+    const add = (el: HTMLElement | null, kf: Keyframe[]) => {
+      if (!el) return;
+      const a = el.animate(kf, { duration, fill: 'both', easing: 'linear' });
+      a.pause();
+      a.currentTime = q * duration;
+      anims.push(a);
+    };
+    // The world first: its end is the opening's.
+    add(world, worldKf);
+    add(lens, lensKf);
+    covers.forEach((c, k) => add(c.el, coverKf[k]!));
+    entering.forEach((e, k) => add(e.el, enterKf[k]!));
+    add(o.dim, dimKf);
+    add(o.glow, glowKf);
+    add(veil, veilKf);
+  };
+
+  /** The guest has taken the cover: the waiting sway settles on the compositor from wherever it was. */
+  const leaveWaiting = () => {
+    if (stage.dataset.openingState !== 'waiting') return;
+    const now = getComputedStyle(look).transform;
+    stage.setAttribute('data-opening-state', 'playing');
+    if (now && now !== 'none') swayOut = look.animate([{ transform: now }, { transform: 'none' }], { duration: SWAY_OUT * duration, easing: 'ease-in-out' });
+  };
+  const backToWaiting = () => {
+    swayOut?.cancel();
+    swayOut = null;
+    stage.setAttribute('data-opening-state', 'waiting');
+  };
+
+  const doBuild = () => {
+    if (built) return;
+    built = true;
+    stage.classList.remove('bulava-unbuilt');
+    stage.classList.add('bulava-build');
+    // Outlives the overlay on purpose: the set finishes building after the opening is gone.
+    window.setTimeout(() => stage.classList.remove('bulava-build'), BUILD_CLEAR_MS);
+  };
+  const doType = () => {
+    if (typed) return;
+    typed = true;
+    words?.classList.remove('bulava-type-pre');
+    words?.classList.add('bulava-type');
+  };
+
+  /** Draws q (a finger, the wheel or a spring): every animation's time, no style written. */
+  const seek = (at: number) => {
+    q = at;
+    for (const a of anims) a.currentTime = q * duration;
+    if (!started && q > 0.03) {
       started = true;
       o.onStarted();
     }
@@ -297,6 +335,10 @@ function createController(o: {
 
   /** Every element back to the server's own style (the covers hidden again), the classes and state gone. */
   const restore = (opened: boolean) => {
+    for (const a of anims) a.cancel();
+    anims = [];
+    swayOut?.cancel();
+    swayOut = null;
     for (const [el, style] of saved) {
       if (style === null) el.removeAttribute('style');
       else el.setAttribute('style', style);
@@ -315,54 +357,67 @@ function createController(o: {
   };
 
   const finish = () => {
+    if (phase === 'done' || disposed) return;
     phase = 'done';
     q = 1;
-    if (!built) {
-      built = true;
-      stage.classList.add('bulava-build');
-      window.setTimeout(() => stage.classList.remove('bulava-build'), BUILD_CLEAR_MS);
-    }
+    doBuild();
+    doType();
     restore(true);
     o.overlay?.closest('[data-stage-opening]')?.setAttribute('data-done', '');
     window.dispatchEvent(new CustomEvent(INTRO_DONE_EVENT, { detail: { opening: kind } }));
     o.onDone();
   };
 
+  /** A finger, the wheel or a spring moves q on the main thread, one frame at a time (play needs none). */
   const tick = (now: number) => {
     frame = 0;
-    if (disposed || phase === 'done') return;
-    // A stalled frame (a hidden tab, a busy phone) slows the opening rather than skipping it.
-    const dt = Math.max(0, Math.min(MAX_FRAME_MS, now - last));
-    last = now;
-    if (phase === 'play') {
-      q = Math.min(1, q + dt / OPENING_MS[kind]);
-      if (q >= 1) return finish();
-    } else if (phase === 'spring') {
+    if (disposed || phase === 'done' || phase === 'play' || phase === 'idle') return;
+    if (phase === 'spring') {
       const k = Math.min(1, (now - from.at) / SPRING_MS);
-      q = from.q * (1 - ease(k));
+      seek(from.q * (1 - ease(k)));
       if (k >= 1) {
-        q = 0;
+        seek(0);
         phase = 'idle';
+        backToWaiting();
+        return;
       }
-    } else if (phase === 'drag' || phase === 'wheel') {
-      // The drawing follows the finger with a little weight.
-      q += (target - q) * 0.35;
-      if (Math.abs(target - q) < 0.0005) q = target;
+    } else {
+      // The drawing follows the finger (or the wheel) with a little weight; settled, it waits for the next move.
+      seek(Math.abs(target - q) < 0.0005 ? target : q + (target - q) * 0.35);
+      if (q === target) return;
     }
-    write(now);
     frame = requestAnimationFrame(tick);
+  };
+  const loop = () => {
+    if (!frame) frame = requestAnimationFrame(tick);
   };
 
   const play = () => {
     if (phase === 'play' || phase === 'done') return;
     window.clearTimeout(wheelTimer);
     pointer = null;
-    // From wherever the finger left it, on at the opening's own pace (OPENING_MS for the whole way).
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    leaveWaiting();
     phase = 'play';
+    if (!started) {
+      started = true;
+      o.onStarted();
+    }
+    // From wherever the finger left it, on at the opening's own pace (OPENING_MS for the whole way), on the compositor.
+    for (const a of anims) a.play();
+    const after = (mark: number, fn: () => void) => {
+      if (q >= mark) fn();
+      else timers.push(window.setTimeout(fn, (mark - q) * duration));
+    };
+    after(marks.build, doBuild);
+    after(marks.type, doType);
+    anims[0]!.finished.then(finish, () => undefined);
   };
   const springBack = () => {
     phase = 'spring';
     from = { q, at: performance.now() };
+    loop();
   };
 
   /** The scrub a drag of (dx, dy) px reaches, from where the drag began. */
@@ -375,26 +430,34 @@ function createController(o: {
 
   const onResize = () => {
     view = viewOf(stage);
-    if (phase === 'idle') start = startOf();
+    if (phase === 'idle') {
+      start = startOf();
+      timelines();
+    }
   };
 
-  // Set the cover up in the hero, under the first paint's opaque layer.
-  stage.setAttribute('data-opening-state', 'playing');
+  // Set the cover up in the hero, under the first paint's opaque layer. The look's transition (the rig's) stays off
+  // while the opening holds the camera.
+  stage.setAttribute('data-opening-state', 'waiting');
   stage.classList.add('bulava-unbuilt');
   words?.classList.add('bulava-type-pre');
-  // The two rig elements carry the hint while the camera flies (the rig takes them over afterwards): no re-raster per frame.
-  rig.style.willChange = 'transform';
-  look.style.willChange = 'transform';
-  write(shown);
+  look.style.transition = 'none';
+  for (const c of covers) c.el.style.visibility = 'visible';
+  timelines();
   window.addEventListener('resize', onResize, { passive: true });
-  // Two frames: the start state is on screen before the layer starts to clear.
-  frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame((now) => {
+  // The start state is on screen before the layer starts to clear: the animations ready, then two frames.
+  void Promise.all(anims.map((a) => a.ready)).then(
+    () => {
       if (disposed) return;
-      o.onReady();
-      tick(now);
-    });
-  });
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          if (!disposed) o.onReady();
+        });
+      });
+    },
+    () => undefined,
+  );
 
   return {
     down(x, y) {
@@ -409,8 +472,10 @@ function createController(o: {
       const dy = y - p.y;
       if (!p.moved && Math.hypot(dx, dy) < 6) return;
       p.moved = true;
+      leaveWaiting();
       phase = 'drag';
       target = scrub(dx, dy, p.q);
+      loop();
     },
     up() {
       const p = pointer;
@@ -429,22 +494,26 @@ function createController(o: {
     wheel(delta) {
       if (phase === 'play' || phase === 'done' || pointer) return;
       wheelAcc = Math.max(0, wheelAcc + delta);
+      leaveWaiting();
       phase = 'wheel';
       const h = window.innerHeight || 844;
       target = Math.min(drag.max, (Math.min(1, wheelAcc / (drag.reach * h)) || 0) * drag.max);
       window.clearTimeout(wheelTimer);
       if (target >= commitAt) play();
-      else
+      else {
+        loop();
         wheelTimer = window.setTimeout(() => {
           wheelAcc = 0;
           if (phase === 'wheel') springBack();
         }, 280);
+      }
     },
     commit: play,
     dispose() {
       disposed = true;
       if (frame) cancelAnimationFrame(frame);
       window.clearTimeout(wheelTimer);
+      for (const t of timers) window.clearTimeout(t);
       window.removeEventListener('resize', onResize);
       if (phase !== 'done') restore(false);
     },

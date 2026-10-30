@@ -104,6 +104,7 @@ export const hi: Catalog = {
   'template.mundan': 'मुंडन संस्कार',
   'template.puja': 'ईश्वर के आशीर्वाद से',
   'template.blessings': 'आपकी उपस्थिति एवं आशीर्वाद प्रार्थनीय है',
+  'template.card.reply': 'कृपया परिवार को अपने आने की सूचना दें',
   'template.rsvp.accept': 'स्वीकार',
   'template.rsvp.decline': 'क्षमा करें',
   'template.togetherForever': 'सदा के लिए साथ',

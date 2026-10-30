@@ -74,6 +74,9 @@ const nextConfig: NextConfig = {
   // Source-only workspace packages (React/Remotion components) compiled by Next.
   transpilePackages: ['@bulava/template-engine', '@bulava/video-engine'],
   poweredByHeader: false,
+  // bulava-nginx compresses every response (infrastructure/nginx/nginx.conf, docs/nginx.md). Next's own gzip
+  // flushed with every streamed chunk: guest pages and the galleries came out 1.5 to 3 times larger.
+  compress: false,
   // Linting runs once for the whole monorepo (`pnpm lint` in CI), not per app build.
   eslint: { ignoreDuringBuilds: true },
   // Render metadata in <head> before the page instead of streaming it in a Suspense
@@ -102,6 +105,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
+      // Pre-rendered template previews: their links carry the image's content hash (`?v=`, lib/template-previews),
+      // so a browser keeps them for a year without asking again. Links without one stay revalidated.
+      { source: '/template-previews/:path*', has: [{ type: 'query', key: 'v' }], headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }] },
+      // Sample photos (samples/CREDITS.md) change rarely: a week.
+      { source: '/samples/:path*', headers: [{ key: 'Cache-Control', value: 'public, max-age=604800' }] },
       // Secret-bearing URLs: never leak via Referer, never index, never cache.
       { source: '/invite/:token*', headers: privateHeaders },
       { source: '/p/:code*', headers: privateHeaders },

@@ -15,6 +15,8 @@ export type BindingType = 'text' | 'datetime' | 'image' | 'list' | 'url';
 /** Every binding a template may use. Unknown bindings fail validation at publish time. */
 export const BINDINGS: Record<string, { type: BindingType; description: string }> = {
   'event.title': { type: 'text', description: 'Event title' },
+  // A card's time of day (its Details form sets it; cards.ts CARD_DETAIL_BINDINGS): empty on websites, so it belongs on card-only layers.
+  'custom.time': { type: 'text', description: 'A digital card’s time (cards only)' },
   'event.description': { type: 'text', description: 'Event description' },
   'event.startDate': { type: 'datetime', description: 'First function start' },
   'event.endDate': { type: 'datetime', description: 'Last function end' },

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { ensureContrast, isStageIntro, STAGE_META, type EffectName, type IntroName, type ThemeColors } from '@bulava/template-schema';
 import { deepOf } from '../theme';
-import { coverPieces } from './covers3d';
+import { coverPieces, enterOf } from './covers3d';
 import { placeParticles } from './particles';
 import { stageSet } from './sets';
 import { StageStyles } from './styles';
@@ -64,7 +64,7 @@ export function StageHero({ name, colors, mode, intro, effect = 'none', monogram
       style={{ background: set.sky }}
     >
       <StageStyles />
-      <StageView set={set} colors={colors} mode={mode} covers={covers} coversHidden particles={particles} intro={opening ?? ''} />
+      <StageView set={set} colors={colors} mode={mode} covers={covers} coversHidden particles={particles} intro={opening ?? ''} {...(covers.length ? { enter: enterOf(set) } : {})} />
       <div className="bulava-stage-veil pointer-events-none absolute inset-0" style={{ background: stageVeil(set, colors) }} aria-hidden="true" />
       <div
         className="relative z-10 flex h-full flex-col items-center px-6 text-center"

@@ -25,10 +25,10 @@ export const metadata: Metadata = {
 const PAGE_SIZE = 24;
 
 /** Occasions in the order people look for them; others follow alphabetically. */
-const CATEGORY_ORDER = ['Wedding', 'Engagement', 'Haldi', 'Mehendi', 'Sangeet', 'Reception', 'Anniversary', 'Birthday', 'Baby Shower', 'Naming Ceremony', 'Housewarming', 'Puja & Ceremonies', 'Festival'];
+const CATEGORY_ORDER = ['Wedding', 'Engagement', 'Haldi', 'Mehendi', 'Sangeet', 'Reception', 'Anniversary', 'Birthday', 'Baby Shower', 'Naming Ceremony', 'Mundan', 'Housewarming', 'Puja & Ceremonies', 'Festival'];
 const TRADITIONS = ['hindu', 'sikh', 'muslim', 'south-indian', 'christian', 'bengali', 'marathi', 'gujarati', 'punjabi', 'rajasthani', 'signature'];
-/** Looks, from the catalog's tags. */
-const STYLES = ['royal', 'floral', 'traditional', 'modern', 'minimal', 'pastel', 'luxury', 'festive', 'night', 'romantic', 'kids', 'photo'];
+/** Looks, from the catalog's tags (a Signature 3D venue: `stage`; paper stationery: `press`). */
+const STYLES = ['stage', 'press', 'royal', 'floral', 'traditional', 'modern', 'minimal', 'pastel', 'luxury', 'festive', 'night', 'romantic', 'kids', 'photo'];
 
 const SORTS = ['featured', 'new', 'name'] as const;
 type Sort = (typeof SORTS)[number];
@@ -42,8 +42,9 @@ function tint(hex: string | undefined, amount: number): string {
 }
 
 /**
- * The digital card gallery: every template whose opening is a canvas design,
- * as a card anyone can personalise without signing in. The same gallery as
+ * The digital card gallery: every template that makes a card (a canvas
+ * opening, or a card it draws itself, as the Signature 3D venues do), as a
+ * card anyone can personalise without signing in. The same gallery as
  * /templates (filters in a sidebar, chips for what is chosen), with a search
  * and an order on top; filtering happens on the server from the URL, and the
  * previews are the pre-rendered images, so the page stays light on phones.
@@ -56,7 +57,7 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
   const price = `₹${Math.round((config?.priceMinor ?? 5000) / 100)}`;
   // Free downloads only when the console offers them (ADR-062).
   const free = config?.freeDownloads === true;
-  const cards = templates.filter((tpl) => tpl.preview?.heroSection === 'canvas' && !isBlankTemplate(tpl));
+  const cards = templates.filter((tpl) => (tpl.preview?.card ?? tpl.preview?.heroSection === 'canvas') && !isBlankTemplate(tpl));
   const present = [...new Set(cards.map((c) => c.category))];
   const categories = [...CATEGORY_ORDER.filter((c) => present.includes(c)), ...present.filter((c) => !CATEGORY_ORDER.includes(c)).sort()];
 
@@ -166,11 +167,11 @@ export default async function CardsPage({ searchParams }: { searchParams: Promis
             </ol>
             {/* Or have one made: a designer sends a preview card on WhatsApp (ADR-076). */}
             <p className="mt-5 text-center text-sm text-stone-600">
-              <Link href="/get-preview?want=CARD" className="font-semibold text-brand-700 underline decoration-gold-300 underline-offset-4 hover:decoration-brand-700">
+              <Link href="/get-preview?want=CARD" prefetch={false} className="font-semibold text-brand-700 underline decoration-gold-300 underline-offset-4 hover:decoration-brand-700">
                 {t('previewReq.ctaShort')}
               </Link>
             </p>
-            <RecentCards />
+            <RecentCards labels={{ myCards: t('dash.nav.myCards'), continue: t('cards.gallery.continue'), purchases: t('cards.gallery.purchases'), findPurchase: t('cards.gallery.findPurchase') }} />
 
             <h2 className="sr-only">{t('cards.gallery.heading')}</h2>
             {config && !config.enabled ? (

@@ -144,7 +144,7 @@ export function TemplateGallery({
   return (
     <div className="lg:grid lg:grid-cols-[16.5rem_minmax(0,1fr)] lg:gap-10">
       <aside aria-label={t('gallery.filters')} className="hidden lg:block">
-        <div className="clay sticky top-24 max-h-[calc(100dvh-7.5rem)] overflow-y-auto rounded-[1.75rem] p-4 [scrollbar-width:thin]" data-lenis-prevent>
+        <div className="clay sticky top-24 max-h-[calc(100dvh-7.5rem)] overflow-y-auto rounded-[1.75rem] p-4 [scrollbar-width:thin]">
           <Filters groups={groups} view={view} current={current} t={t} basePath={basePath} />
         </div>
       </aside>

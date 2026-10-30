@@ -27,12 +27,15 @@ import {
   FONT_FAMILIES,
   IMAGE_MASKS,
   resolveValue,
+  STAGE_LAYER_POSES,
   type FontFamily,
   type Fonts,
   type ImageLayer,
   type Layer,
   type OrnamentLayer,
+  type PaperLayer,
   type ShapeLayer,
+  type StageLayer,
   type TextLayer,
   type WidgetLayer,
 } from '@bulava/template-schema';
@@ -99,7 +102,13 @@ export function LayerInspector<D extends BoardDesign>({ editor, onClose }: { edi
           ? t('cards.inspector.shape')
           : layer.kind === 'widget'
             ? t(`editor.widget.${layer.widget.type}`)
-            : t('cards.inspector.decoration');
+            : layer.kind === 'stage'
+              ? t('cards.inspector.venue')
+              : layer.kind === 'paper'
+                ? t('cards.inspector.paper')
+                : t('cards.inspector.decoration');
+  // A venue backdrop fills the card, one to a card (stageBackdropIssues): it is never moved, sized or copied.
+  const backdrop = layer.kind === 'stage';
   const W = design.board.width;
   const H = design.board.height;
   const frame = layer.frame;
@@ -120,23 +129,27 @@ export function LayerInspector<D extends BoardDesign>({ editor, onClose }: { edi
       </div>
 
       <div className="flex flex-wrap gap-1.5" role="toolbar" aria-label={t('cards.inspector.arrange')}>
-        <IconButton
-          label={t('cards.layer.duplicate')}
-          onClick={() => {
-            const result = duplicate(design.board, layer.id);
-            if (!result.id) return;
-            editor.change((d) => ({ ...d, board: result.board }));
-            editor.select(result.id);
-          }}
-        >
-          <Copy aria-hidden className="size-4" />
-        </IconButton>
-        <IconButton label={t('cards.layer.front')} onClick={() => editor.change((d) => ({ ...d, board: restack(d.board, layer.id, 'top') }))}>
-          <ChevronsUp aria-hidden className="size-4" />
-        </IconButton>
-        <IconButton label={t('cards.layer.back')} onClick={() => editor.change((d) => ({ ...d, board: restack(d.board, layer.id, 'bottom') }))}>
-          <ChevronsDown aria-hidden className="size-4" />
-        </IconButton>
+        {backdrop ? null : (
+          <>
+            <IconButton
+              label={t('cards.layer.duplicate')}
+              onClick={() => {
+                const result = duplicate(design.board, layer.id);
+                if (!result.id) return;
+                editor.change((d) => ({ ...d, board: result.board }));
+                editor.select(result.id);
+              }}
+            >
+              <Copy aria-hidden className="size-4" />
+            </IconButton>
+            <IconButton label={t('cards.layer.front')} onClick={() => editor.change((d) => ({ ...d, board: restack(d.board, layer.id, 'top') }))}>
+              <ChevronsUp aria-hidden className="size-4" />
+            </IconButton>
+            <IconButton label={t('cards.layer.back')} onClick={() => editor.change((d) => ({ ...d, board: restack(d.board, layer.id, 'bottom') }))}>
+              <ChevronsDown aria-hidden className="size-4" />
+            </IconButton>
+          </>
+        )}
         <IconButton label={layer.locked ? t('cards.layer.unlock') : t('cards.layer.lock')} active={layer.locked} onClick={() => set((l) => ({ ...l, locked: !l.locked }))}>
           {layer.locked ? <Lock aria-hidden className="size-4" /> : <LockOpen aria-hidden className="size-4" />}
         </IconButton>
@@ -160,25 +173,31 @@ export function LayerInspector<D extends BoardDesign>({ editor, onClose }: { edi
           {t('cards.inspector.sky')}
         </label>
       ) : null}
+      {layer.kind === 'stage' ? <VenueSettings editor={editor} layer={layer} /> : null}
+      {layer.kind === 'paper' && layer.fill.type === 'color' ? (
+        <ColorField label={t('cards.inspector.stock')} value={layer.fill.color} colors={design.colors} onChange={(c) => set((l) => ({ ...(l as PaperLayer), fill: { type: 'color', color: c } }) as Layer, 'stock')} />
+      ) : null}
 
-      <PanelSection title={t('editor.inspector.position')}>
-        <div className="grid grid-cols-2 gap-2">
-          <NumberField label={t('editor.inspector.x')} short="X" value={frame.x} onChange={(v) => setFrame({ x: v }, 'frameX')} />
-          <NumberField label={t('editor.inspector.y')} short="Y" value={frame.y} onChange={(v) => setFrame({ y: v }, 'frameY')} />
-          <NumberField label={t('editor.inspector.w')} short="W" value={frame.w} min={1} max={W * 4} onChange={(v) => setFrame({ w: v }, 'frameW')} />
-          <NumberField label={t('editor.inspector.h')} short="H" value={frame.h} min={1} max={H * 4} onChange={(v) => setFrame({ h: v }, 'frameH')} />
-        </div>
-        <div className="flex gap-1.5">
-          <IconButton label={t('editor.inspector.centerX')} onClick={() => setFrame({ x: Math.round((W - frame.w) / 2) }, 'centerX')} disabled={layer.locked}>
-            <AlignHorizontalJustifyCenter aria-hidden className="size-4" />
-          </IconButton>
-          <IconButton label={t('editor.inspector.centerY')} onClick={() => setFrame({ y: Math.round((H - frame.h) / 2) }, 'centerY')} disabled={layer.locked}>
-            <AlignVerticalJustifyCenter aria-hidden className="size-4" />
-          </IconButton>
-        </div>
-        <Slider label={t('cards.inspector.rotation')} value={Math.round(frame.rotate)} min={-180} max={180} onChange={(v) => set((l) => ({ ...l, frame: { ...l.frame, rotate: v } }), 'rotate')} format={(v) => `${v}°`} />
-        <Slider label={t('cards.inspector.opacity')} value={Math.round(layer.opacity * 100)} min={5} max={100} onChange={(v) => set((l) => ({ ...l, opacity: v / 100 }), 'opacity')} format={(v) => `${v}%`} />
-      </PanelSection>
+      {backdrop ? null : (
+        <PanelSection title={t('editor.inspector.position')}>
+          <div className="grid grid-cols-2 gap-2">
+            <NumberField label={t('editor.inspector.x')} short="X" value={frame.x} onChange={(v) => setFrame({ x: v }, 'frameX')} />
+            <NumberField label={t('editor.inspector.y')} short="Y" value={frame.y} onChange={(v) => setFrame({ y: v }, 'frameY')} />
+            <NumberField label={t('editor.inspector.w')} short="W" value={frame.w} min={1} max={W * 4} onChange={(v) => setFrame({ w: v }, 'frameW')} />
+            <NumberField label={t('editor.inspector.h')} short="H" value={frame.h} min={1} max={H * 4} onChange={(v) => setFrame({ h: v }, 'frameH')} />
+          </div>
+          <div className="flex gap-1.5">
+            <IconButton label={t('editor.inspector.centerX')} onClick={() => setFrame({ x: Math.round((W - frame.w) / 2) }, 'centerX')} disabled={layer.locked}>
+              <AlignHorizontalJustifyCenter aria-hidden className="size-4" />
+            </IconButton>
+            <IconButton label={t('editor.inspector.centerY')} onClick={() => setFrame({ y: Math.round((H - frame.h) / 2) }, 'centerY')} disabled={layer.locked}>
+              <AlignVerticalJustifyCenter aria-hidden className="size-4" />
+            </IconButton>
+          </div>
+          <Slider label={t('cards.inspector.rotation')} value={Math.round(frame.rotate)} min={-180} max={180} onChange={(v) => set((l) => ({ ...l, frame: { ...l.frame, rotate: v } }), 'rotate')} format={(v) => `${v}°`} />
+          <Slider label={t('cards.inspector.opacity')} value={Math.round(layer.opacity * 100)} min={5} max={100} onChange={(v) => set((l) => ({ ...l, opacity: v / 100 }), 'opacity')} format={(v) => `${v}%`} />
+        </PanelSection>
+      )}
     </div>
   );
 }
@@ -412,6 +431,31 @@ function OrnamentSettings<D extends BoardDesign>({ editor, layer }: { editor: Bo
           {t('cards.inspector.foil')}
         </label>
       </div>
+    </>
+  );
+}
+
+/** A venue backdrop: the template's own set, still; the host chooses the camera and the words veil. */
+function VenueSettings<D extends BoardDesign>({ editor, layer }: { editor: BoardEditorApi<D>; layer: StageLayer }) {
+  const { t } = editor;
+  const set = (patch: Partial<StageLayer>) => editor.changeLayer(layer.id, (l) => ({ ...(l as StageLayer), ...patch }));
+  return (
+    <>
+      <p className="text-sm leading-relaxed text-stone-600">{t('cards.inspector.venueNote')}</p>
+      <label className="block text-sm text-stone-700">
+        <span className="mb-1 block font-medium">{t('cards.inspector.pose')}</span>
+        <select value={layer.pose} onChange={(e) => set({ pose: e.target.value as StageLayer['pose'] })} className="min-h-10 w-full rounded-lg border border-stone-300 bg-white px-2 text-sm">
+          {STAGE_LAYER_POSES.map((pose) => (
+            <option key={pose} value={pose}>
+              {t(`cards.inspector.pose.${pose}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex min-h-10 items-center gap-2 text-sm text-stone-700">
+        <input type="checkbox" checked={layer.veil} onChange={(e) => set({ veil: e.target.checked })} className="size-4 accent-brand-700" />
+        {t('cards.inspector.veil')}
+      </label>
     </>
   );
 }

@@ -247,6 +247,7 @@ export const FAMILY_THEMES: Theme[] = [
     phrase: 'A mundan sanskar in marigold and leaf green, with the kalash and temple bells',
     occasion: 'naming',
     eventTypes: ['MUNDAN', 'NAMING_CEREMONY'],
+    category: 'Mundan',
     style: 'Traditional',
     tags: ['mundan', 'hindu', 'baby', 'traditional'],
     colors: ['Marigold & Leaf', p('#2f6b3f', '#e6a325', '#ffcf6b', '#f8f8ec', '#ffffff', '#1a2a1d', '#62705f')],

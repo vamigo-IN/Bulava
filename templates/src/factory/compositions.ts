@@ -27,6 +27,7 @@ import {
   type Composition,
   type Kit,
   type Occasion,
+  TIME_VENUE,
 } from './kit';
 
 /**
@@ -59,14 +60,23 @@ function dateCity(kit: Kit, y: number, x: number, w: number, size: number, align
   ];
 }
 
-function countdown(kit: Kit, frame: Frame, size: number, variant: 'boxes' | 'inline' = 'boxes'): LayerInput {
+/**
+ * The live countdown, on the website only, and in its place on a card the time and venue set as the date is
+ * (`visibleWhen.surfaces`, docs/cards.md): a still card shows no clock.
+ */
+function countdown(kit: Kit, frame: Frame, size: number, variant: 'boxes' | 'inline' = 'boxes'): LayerInput[] {
   const boxes = variant === 'boxes';
-  return widget(
-    'countdown',
-    { type: 'countdown', variant, size, color: kit.dark && boxes ? 'primary' : ink(kit), labelColor: kit.dark ? (boxes ? 'primary' : 'accent') : 'muted', boxColor: kit.dark ? 'accent' : 'surface', font: 'heading' },
-    frame,
-    up(0.6),
-  );
+  const lineSize = Math.max(13, Math.round(size * (boxes ? 0.8 : 0.88)));
+  const lineH = Math.round(lineSize * 1.5);
+  return [
+    widget(
+      'countdown',
+      { type: 'countdown', variant, size, color: kit.dark && boxes ? 'primary' : ink(kit), labelColor: kit.dark ? (boxes ? 'primary' : 'accent') : 'muted', boxColor: kit.dark ? 'accent' : 'surface', font: 'heading' },
+      frame,
+      { ...up(0.6), visibleWhen: { surfaces: ['website'] } },
+    ),
+    text('time-venue', TIME_VENUE, at(frame.x, Math.round(frame.y + (frame.h - lineH) / 2), frame.w, lineH), dateStyle(kit, lineSize, 'center'), { overflow: 'shrink', visibleWhen: { surfaces: ['card'] } }),
+  ];
 }
 
 function rsvp(frame: Frame, fill: 'accent' | 'primary' = 'accent', size = 13): LayerInput {

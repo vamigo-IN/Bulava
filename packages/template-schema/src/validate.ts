@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { en } from '@bulava/localization';
 import { BINDINGS, bindingsIn, isKnownBinding, translationKeysIn } from './bindings';
 import { artboardAssetIds, canvasAssetIds, type Artboard } from './canvas';
+import { CARD_FORMAT_KEYS, CARD_FORMATS, isCardPhotoBinding, isCardTextValue, stageBackdropIssues } from './cards';
 import {
   ADDED_SECTION_WIDTH,
   SECTION_ORDER_MAX,
@@ -97,14 +98,21 @@ export function validateTemplateDefinition(input: unknown): DefinitionValidation
 
   const listed = new Set(d.assets.map((a) => a.assetId));
 
-  /** A canvas artboard's layers (in a canvas section or a film's scene). */
-  const checkBoard = (board: Artboard, base: string) => {
+  /** A canvas artboard's layers (in a canvas section, a film's scene or the template's card). */
+  const checkBoard = (board: Artboard, base: string, surface: 'website' | 'film' | 'card' = 'website') => {
     const layerIds = new Set<string>();
     board.layers.forEach((layer, li) => {
       const path = `${base}.layers.${li}`;
       if (layerIds.has(layer.id)) issues.push({ path: `${path}.id`, message: `Duplicate layer id "${layer.id}"` });
       layerIds.add(layer.id);
+      // A Signature set behind words is a card's backdrop (docs/cards.md); pages and films have the stage hero and backdrop.
+      if (layer.kind === 'stage' && surface !== 'card') issues.push({ path, message: 'A stage backdrop goes on a card only' });
       if (layer.kind === 'text') checkValue(layer.content, `${path}.content`);
+      // Blind finishes are the stock itself: decoration, never what a guest reads (names, dates, places).
+      if (layer.kind === 'text' && (layer.style.press === 'emboss' || layer.style.press === 'deboss')) {
+        if (layer.style.contrast) issues.push({ path: `${path}.style.press`, message: 'A blind finish is decoration: switch its contrast correction off' });
+        if (bindingsIn(layer.content).length) issues.push({ path: `${path}.style.press`, message: 'Names, dates and places are printed in ink, never blind' });
+      }
       // Checked with the customization that holds it (a host's redrawn section, ADR-065).
       if (layer.kind === 'section') issues.push({ path, message: 'Only a section the host redrew draws one of the template’s sections' });
       if (layer.kind === 'image' && layer.source.type === 'binding') {
@@ -126,6 +134,15 @@ export function validateTemplateDefinition(input: unknown): DefinitionValidation
         issues.push({ path: `${path}.frame`, message: 'Layer is far outside the artboard' });
       }
     });
+    // Every sheet is drawn with its own shadows (and its fibres, lace or frosting): a board keeps to a dozen.
+    if (board.layers.filter((l) => l.kind === 'paper').length > 12) issues.push({ path: `${base}.layers`, message: 'At most 12 sheets of paper on one board' });
+    // A blind finish is pressed into paper: a stage backdrop without its veil has none.
+    if (board.layers.some((l) => l.kind === 'stage' && !l.veil)) {
+      board.layers.forEach((layer, li) => {
+        const press = layer.kind === 'text' ? layer.style.press : layer.kind === 'ornament' ? layer.press : 'none';
+        if (press === 'emboss' || press === 'deboss') issues.push({ path: `${base}.layers.${li}`, message: 'A blind finish needs paper under it: give the stage its veil, or print this in ink' });
+      });
+    }
   };
 
   d.website?.pages.forEach((page, pi) => {
@@ -186,7 +203,7 @@ export function validateTemplateDefinition(input: unknown): DefinitionValidation
       }
     });
     if (scene.canvas) {
-      checkBoard(scene.canvas.board, `scenes.${si}.canvas.board`);
+      checkBoard(scene.canvas.board, `scenes.${si}.canvas.board`, 'film');
       for (const assetId of artboardAssetIds(scene.canvas.board)) {
         if (!listed.has(assetId)) issues.push({ path: `scenes.${si}.canvas`, message: `List asset ${assetId} in assets so its licence is checked` });
       }
@@ -199,6 +216,29 @@ export function validateTemplateDefinition(input: unknown): DefinitionValidation
     });
   }
 
+  // The template's card (docs/cards.md): each board at its format's size, holding what a card may (its details, its
+  // photo spots, words), and a stage backdrop only of the template's own stage.
+  const ownStage = templateStage(d);
+  for (const format of CARD_FORMAT_KEYS) {
+    const board = d.card?.[format];
+    if (!board) continue;
+    const base = `card.${format}`;
+    const size = CARD_FORMATS[format];
+    if (board.width !== size.width || board.height !== size.height) issues.push({ path: base, message: `A ${format} card is ${size.width} × ${size.height}` });
+    checkBoard(board, base, 'card');
+    board.layers.forEach((layer, li) => {
+      const path = `${base}.layers.${li}`;
+      if (layer.kind === 'widget' || layer.kind === 'section') issues.push({ path, message: 'A card has no buttons, countdowns or template sections' });
+      if (layer.kind === 'text' && !isCardTextValue(layer.content)) issues.push({ path: `${path}.content`, message: 'Card text shows words, translations or the card’s details' });
+      if (layer.kind === 'image' && layer.source.type === 'binding' && !isCardPhotoBinding(layer.source.binding)) issues.push({ path: `${path}.source.binding`, message: 'Not one of a card’s photo spots' });
+      if (layer.kind === 'stage' && layer.stage !== ownStage) issues.push({ path: `${path}.stage`, message: 'A card shows its own template’s stage' });
+    });
+    for (const issue of stageBackdropIssues(board)) issues.push({ path: issue.index === null ? base : `${base}.layers.${issue.index}`, message: issue.message });
+    for (const assetId of artboardAssetIds(board)) {
+      if (!listed.has(assetId)) issues.push({ path: base, message: `List asset ${assetId} in assets so its licence is checked` });
+    }
+  }
+
   return issues.length ? { ok: false, issues } : { ok: true, definition: d };
 }
 
@@ -208,10 +248,11 @@ export function artworkAssetIds(definition: Pick<TemplateDefinition, 'artworks'>
 }
 
 /** Every image asset the template shows: painted artwork layers and canvas images, on pages and in films (for signing in previews). */
-export function templateAssetIds(definition: Pick<TemplateDefinition, 'artworks' | 'website'> & Partial<Pick<TemplateDefinition, 'scenes'>>): string[] {
+export function templateAssetIds(definition: Pick<TemplateDefinition, 'artworks' | 'website'> & Partial<Pick<TemplateDefinition, 'scenes' | 'card'>>): string[] {
   const canvas = (definition.website?.pages ?? []).flatMap((p) => p.sections.flatMap((s) => (s.section === 'canvas' && s.canvas ? canvasAssetIds(s.canvas) : [])));
   const films = (definition.scenes ?? []).flatMap((s) => (s.canvas ? artboardAssetIds(s.canvas.board) : []));
-  return [...new Set([...artworkAssetIds(definition), ...canvas, ...films])];
+  const card = Object.values(definition.card ?? {}).flatMap((board) => (board ? artboardAssetIds(board) : []));
+  return [...new Set([...artworkAssetIds(definition), ...canvas, ...films, ...card])];
 }
 
 /** Total video duration in seconds for a context with `functionCount` functions. */
@@ -353,7 +394,10 @@ function canvasCustomizationIssues(definition: TemplateDefinition, canvas: Canva
   // A stage opening on a template whose stage hero the host redrew still plays: the stand-in keeps the
   // stage behind its words, and without a stage DOM the opening falls back to its 2D twin (ADR-078).
   const redrawnStage = (i: { path: string }) => i.path === 'website.intro' && templateStage(definition) !== null;
-  if (!applied.ok) issues.push(...applied.issues.filter((i) => !redrawnStage(i)).map((i) => ({ path: `canvas (${i.path})`, message: i.message })));
+  // The template's card boards are the template's, checked with it: a host's redraw never changes them (a venue
+  // card keeps its stage when the host redraws the stage hero).
+  const templateCard = (i: { path: string }) => i.path.startsWith('card.');
+  if (!applied.ok) issues.push(...applied.issues.filter((i) => !redrawnStage(i) && !templateCard(i)).map((i) => ({ path: `canvas (${i.path})`, message: i.message })));
   return issues;
 }
 

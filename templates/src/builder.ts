@@ -1,4 +1,5 @@
 import { fontPairing, type EffectName, type Fonts, type IntroName, type LookName, type ORNAMENTS, type PhotoSlot, type StageNameValue, type TemplateDefinitionInput, type ThemeColors, type ThemeDress, type ThemeMotion, type Value } from '@bulava/template-schema';
+import { stageCard } from './stages/card';
 import type { StageWebsiteSpec } from './stages/types';
 
 /**
@@ -60,7 +61,7 @@ export const FONTS: Record<'royal' | 'classic' | 'heritage' | 'modern' | 'editor
   },
 };
 /** A builder preset, or any FONT_PAIRINGS key (regal, romantic, elegant, grand, desi…). */
-export type FontPreset = keyof typeof FONTS | 'regal' | 'romantic' | 'elegant' | 'grand' | 'desi' | 'playful' | 'heirloom' | 'engraved';
+export type FontPreset = keyof typeof FONTS | 'regal' | 'romantic' | 'elegant' | 'grand' | 'desi' | 'playful' | 'heirloom' | 'engraved' | 'press';
 
 export function fontsFor(preset: FontPreset): Fonts {
   const fonts = (FONTS as Record<string, Fonts>)[preset] ?? fontPairing(preset)?.fonts;
@@ -625,8 +626,12 @@ export function website(spec: WebsiteSpec, sortOrder: number): CatalogEntry {
 /**
  * A Signature 3D website (ADR-078, final.md §5.2): the template's stage as its
  * hero, its stage opening, its own track (the host may choose another), the
- * 3D motion below the hero, and always the Signature tier.
+ * 3D motion below the hero, and always the Signature tier. Its digital card is
+ * a still of the same set behind the card's words (stages/card.ts), with the
+ * hero's eyebrow and type.
  */
 export function stageWebsite(spec: StageWebsiteSpec, sortOrder: number): CatalogEntry {
-  return website({ ...spec, tier: 'SIGNATURE', badge: spec.badge ?? 'NEW', hero: 'stage', pattern: 'none', music: true, motion: 'stage' }, sortOrder);
+  const entry = website({ ...spec, tier: 'SIGNATURE', badge: spec.badge ?? 'NEW', hero: 'stage', pattern: 'none', music: true, motion: 'stage' }, sortOrder);
+  const card = stageCard(spec, { eyebrow: spec.eyebrow ? t(spec.eyebrow) : layoutEyebrow(spec.layout), fonts: fontsFor(spec.fonts) });
+  return { ...entry, definition: { ...entry.definition, card } };
 }

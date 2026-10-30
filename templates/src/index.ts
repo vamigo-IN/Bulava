@@ -6,7 +6,7 @@ import { royalHeirloom } from './heirloom';
 import { sacredGarden } from './sacred-garden';
 import { STAGE_TEMPLATE_SPECS } from './stages';
 import { stageFilm, VIDEO_TEMPLATES } from './video';
-import { RETIRED_TEMPLATE_KEYS, WEBSITE_TEMPLATES } from './website';
+import { RETIRED_TEMPLATE_KEYS, TEMPLATE_MOVED_TO, WEBSITE_TEMPLATES } from './website';
 
 export type { CatalogEntry, CatalogMeta, Tier } from './builder';
 export { CANVAS_FILM_SOURCES, canvasFilmKey } from './canvas-films';
@@ -27,5 +27,5 @@ const STAGE_FILMS = STAGE_TEMPLATE_SPECS.map((spec, i) => withFaith(stageFilm(sp
 /** All catalog templates (website, Signature 3D website, canvas-designed website, video and digital cards, Signature 3D films, and films drawn from canvas invitations). */
 export const TEMPLATE_CATALOG: CatalogEntry[] = [...WEBSITES, ...HEIRLOOM, ...STAGE_WEBSITES, ...CANVAS_TEMPLATES, ...VIDEO_TEMPLATES.map(withFaith), ...STAGE_FILMS, ...canvasFilms(FILM_SOURCES, 100 + VIDEO_TEMPLATES.length)];
 
-/** Keys removed from the catalog (lookalikes); the seed switches them off. */
-export { RETIRED_TEMPLATE_KEYS };
+/** Keys removed from the catalog (lookalikes); the seed switches them off, and their links lead to the template kept (TEMPLATE_MOVED_TO). */
+export { RETIRED_TEMPLATE_KEYS, TEMPLATE_MOVED_TO };

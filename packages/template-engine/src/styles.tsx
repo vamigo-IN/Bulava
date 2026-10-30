@@ -1,12 +1,19 @@
 /**
- * Reveal-on-scroll (only after RevealOnScroll adds `reveal-ready` on live pages)
- * and the Signature collection's motion. All motion stops for reduced-motion users.
+ * Reveal-on-scroll (only after RevealOnScroll adds `reveal-ready` on live pages),
+ * lazily drawn sections and resting off-screen loops, and the Signature
+ * collection's motion. All motion stops for reduced-motion users.
  * Kept apart from the renderer, so pages that only need the styles (scene posters)
  * can import this module without the whole engine.
  */
 const STYLES = `
 .bulava-template.reveal-ready .bulava-reveal { opacity: 0; transform: translateY(24px); transition: opacity 0.7s ease, transform 0.7s ease; }
 .bulava-template.reveal-ready .bulava-reveal.is-visible { opacity: 1; transform: none; }
+/* Sections after the first (renderer lazySections): the browser skips their style, layout and paint until they
+   near the screen; one drawn once keeps its size. Printing draws them all. */
+.bulava-lazy > :is(header, section, footer) ~ :is(section, footer) { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+@media print { .bulava-lazy > * { content-visibility: visible; } }
+/* A section well off screen rests its looping decoration (offscreen.tsx). */
+.bulava-template [data-bulava-off], .bulava-template [data-bulava-off] * { animation-play-state: paused !important; }
 @keyframes bulava-twinkle { 0%, 100% { opacity: 0.35; } 50% { opacity: 1; } }
 @keyframes bulava-sway { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
 @keyframes bulava-drift { from { transform: translateX(0); } to { transform: translateX(-16%); } }

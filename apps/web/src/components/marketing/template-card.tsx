@@ -196,6 +196,27 @@ function VideoPoster({ template, width, height, priority }: { template: Template
   );
 }
 
+/**
+ * A film's poster filling its box, drawn on the server (never the live engine): the pre-rendered poster
+ * (scaled to the box), else its drawn or painted scene, else a styled card from its theme. The home
+ * page's films stand on it until a visitor taps play.
+ */
+export function FilmPoster({ template, width, height }: { template: TemplateSummary; width: number; height: number }) {
+  const image = posterPreview(template.key);
+  if (image) return <img src={image} alt="" width={width} height={height} loading="lazy" decoding="async" className="block size-full object-cover" />;
+  if (hasPosterScene(template)) return <PosterScene template={template} width={width} height={height} />;
+  const c = colorsOf(template);
+  return (
+    <div
+      className="flex size-full flex-col items-center justify-center gap-3 px-6 text-center"
+      style={{ background: c ? `linear-gradient(160deg, ${c.primary}, ${c.secondary})` : '#5b0e1b', color: c?.background ?? '#fff' }}
+    >
+      <span className="text-[10px] tracking-[0.35em] uppercase opacity-80">{posterLabel(template)}</span>
+      <span className="font-display text-3xl leading-tight">{template.name}</span>
+    </div>
+  );
+}
+
 /** A hex colour mixed with white (`amount` 0 = unchanged, 1 = white): the stage's pastel tints. */
 function tint(hex: string | undefined, amount: number, fallback: string): string {
   const m = /^#([0-9a-f]{6})$/i.exec(hex ?? '');
@@ -240,8 +261,10 @@ export function TemplateCard({
     <article className="clay clay-lift group flex h-full flex-col rounded-[1.6rem] p-2.5">
       {/* The stage: the phone stands near the bottom edge and rises on hover. */}
       <div className="relative h-[300px] overflow-hidden rounded-[1.2rem] shadow-[inset_0_2px_3px_rgba(255,255,255,0.7),inset_0_-10px_24px_-12px_rgba(70,40,26,0.25)]" style={{ background: stage }}>
+        {/* Cards are never prefetched: a gallery of them made the server render every template page on each visit. */}
         <Link
           href={link}
+          prefetch={false}
           data-cursor="view"
           aria-label={template.name}
           className="absolute top-7 left-1/2 block -translate-x-1/2 rounded-[2rem] shadow-[0_30px_50px_-22px_rgba(70,40,26,0.55)] transition-[translate] duration-500 ease-out group-hover:-translate-y-2.5"
@@ -273,7 +296,7 @@ export function TemplateCard({
               {tradition ? ` · ${t(`tag.${tradition}` as MessageKey)}` : null}
             </p>
             <Heading className="mt-1 truncate font-display text-[1.35rem] leading-snug">
-              <Link href={link} className="transition-colors duration-300 hover:text-brand-700">
+              <Link href={link} prefetch={false} className="transition-colors duration-300 hover:text-brand-700">
                 {template.name}
               </Link>
             </Heading>
@@ -300,12 +323,12 @@ export function TemplateCard({
           <div className="flex items-center gap-2">
             <LikeButton templateKey={template.key} label={t('like.add', { name: template.name })} labelOn={t('like.remove', { name: template.name })} limitedLabel={t('like.limited')} size="sm" />
             {template.outputs.includes('WEBSITE') ? (
-              <Link href={`/templates/${template.key}/demo`} className="btn-3d group/demo min-h-10 rounded-xl px-4 text-xs">
+              <Link href={`/templates/${template.key}/demo`} prefetch={false} className="btn-3d group/demo min-h-10 rounded-xl px-4 text-xs">
                 <Play aria-hidden className="size-3 fill-current transition-transform duration-300 group-hover/demo:scale-125" />
                 {t('template.demo')}
               </Link>
             ) : (
-              <Link href={link} className="btn-3d btn-3d-light group/view min-h-10 rounded-xl px-4 text-xs">
+              <Link href={link} prefetch={false} className="btn-3d btn-3d-light group/view min-h-10 rounded-xl px-4 text-xs">
                 {t('template.view')}
                 <ArrowRight aria-hidden className="size-3.5 transition-transform duration-300 group-hover/view:translate-x-0.5" />
               </Link>

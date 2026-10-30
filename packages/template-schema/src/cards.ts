@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { createTranslator, formatEventTime, utcToZonedWallTime, zonedWallTimeToUtcIso } from '@bulava/localization';
-import type { Value } from './base';
+import { showsOn, type Value } from './base';
 import { resolveBinding, resolveValue } from './bindings';
-import { ArtboardSchema, type Artboard, type ArtboardInput, type CanvasSection, type Frame, type Layer, type LayerInput, type WidgetLayer } from './canvas';
+import { ArtboardSchema, type Artboard, type ArtboardInput, type CanvasSection, type Frame, type Layer, type LayerInput, type StageLayer, type WidgetLayer } from './canvas';
 import { templateSampleContext, type GalleryImage, type RenderContext } from './context';
 import { FontsSchema, ThemeColorsSchema, type PhotoSlot, type TemplateDefinition } from './definition';
 
@@ -232,8 +232,31 @@ export const CardDesignSchema = z
       if (ids.has(layer.id)) ctx.addIssue({ code: 'custom', path: ['board', 'layers'], message: `Two layers are called ${layer.id}` });
       ids.add(layer.id);
     }
+    for (const issue of stageBackdropIssues(d.board)) ctx.addIssue({ code: 'custom', path: issue.index === null ? ['board'] : ['board', 'layers', issue.index], message: issue.message });
   });
 export type CardDesign = z.infer<typeof CardDesignSchema>;
+
+/**
+ * A card's stage backdrop (StageLayerSchema), where a board has one: one per board, filling it, opaque, upright and
+ * still (no entrance or motion), under a board without texture, so the set stays a flat, still picture of the venue.
+ * Which stage a board may show is its template's to say (validateTemplateDefinition; the API for designs).
+ */
+export function stageBackdropIssues(board: Pick<Artboard, 'width' | 'height' | 'texture' | 'layers'>): Array<{ index: number | null; message: string }> {
+  const issues: Array<{ index: number | null; message: string }> = [];
+  const stages = board.layers.flatMap((layer, index) => (layer.kind === 'stage' ? [{ layer, index }] : []));
+  if (stages.length > 1) issues.push({ index: stages[1]!.index, message: 'A card has one stage backdrop' });
+  for (const { layer, index } of stages) {
+    const f = layer.frame;
+    if (f.x > 0.5 || f.y > 0.5 || f.x + f.w < board.width - 0.5 || f.y + f.h < board.height - 0.5) issues.push({ index, message: 'A stage backdrop fills the card' });
+    if (f.rotate !== 0 || layer.opacity < 1 || layer.blend !== 'normal') issues.push({ index, message: 'A stage backdrop is upright, opaque and unblended' });
+    if (layer.animation.entrance !== 'none' || layer.animation.motion !== 'none') issues.push({ index, message: 'A stage backdrop stands still' });
+  }
+  if (stages.length && board.texture !== 'none') issues.push({ index: null, message: 'A card with a stage backdrop has no texture over it' });
+  return issues;
+}
+
+/** The stage backdrops a board shows. */
+export const boardStages = (board: Pick<Artboard, 'layers'>): StageLayer['stage'][] => board.layers.flatMap((l) => (l.kind === 'stage' && !l.hidden ? [l.stage] : []));
 export type CardDesignInput = z.input<typeof CardDesignSchema>;
 
 /** Licensed template assets a design shows (each must be one of its template's). */
@@ -243,7 +266,7 @@ export function cardAssetIds(design: Pick<CardDesign, 'board'>): string[] {
   if (board.background.type === 'image') ids.add(board.background.assetId);
   for (const layer of board.layers) {
     if (layer.kind === 'image' && layer.source.type === 'asset') ids.add(layer.source.assetId);
-    if (layer.kind === 'shape' && layer.fill.type === 'image') ids.add(layer.fill.assetId);
+    if ((layer.kind === 'shape' || layer.kind === 'paper') && layer.fill.type === 'image') ids.add(layer.fill.assetId);
   }
   return [...ids];
 }
@@ -324,8 +347,37 @@ export function heroCanvas(definition: Pick<TemplateDefinition, 'website'>): Can
   return section?.section === 'canvas' && section.canvas ? section.canvas : null;
 }
 
-/** Whether a template can become a card. */
-export const hasCardDesign = (definition: Pick<TemplateDefinition, 'website'>): boolean => heroCanvas(definition) !== null;
+export type CardSourceDefinition = Pick<TemplateDefinition, 'website'> & Partial<Pick<TemplateDefinition, 'card'>>;
+
+/** The card's source board: the phone board drawn for the card (`definition.card`), else the template's opening artboard. */
+export function cardSource(definition: CardSourceDefinition): Artboard | null {
+  return definition.card?.phone ?? heroCanvas(definition)?.mobile ?? null;
+}
+
+/**
+ * The board a card of `format` is made from, before fitting, and which board that is (`origin`: moves carry between
+ * formats made from one board). A format drawn for the card (`definition.card[format]`) is its own; otherwise a
+ * landscape fits the desktop artboard, a square the 5 × 7 drawn for print (the closer shape) and the rest the source.
+ */
+export function cardOrigin(definition: CardSourceDefinition, format: CardFormat): { board: Artboard; origin: string } | null {
+  const own = definition.card?.[format];
+  if (own) return { board: own, origin: `card:${format}` };
+  const hero = heroCanvas(definition);
+  const source = definition.card?.phone ? { board: definition.card.phone, origin: 'card:phone' } : hero ? { board: hero.mobile, origin: 'mobile' } : null;
+  if (!source) return null;
+  if (format === 'landscape' && hero?.desktop) return { board: hero.desktop, origin: 'desktop' };
+  if (format === 'square' && definition.card?.portrait) return { board: definition.card.portrait, origin: 'card:portrait' };
+  return source;
+}
+
+/** A card's board at `format`: the template's own for it, or fitted from its source (cardOrigin). */
+export function cardBoardFor(definition: CardSourceDefinition, format: CardFormat): Artboard | null {
+  const from = cardOrigin(definition, format);
+  return from ? fitBoard(from.board, CARD_FORMATS[format].width, CARD_FORMATS[format].height) : null;
+}
+
+/** Whether a template can become a card: a phone board drawn for one, or a canvas opening. */
+export const hasCardDesign = (definition: CardSourceDefinition): boolean => cardSource(definition) !== null;
 
 const STILL = { entrance: 'none', delaySec: 0, durationSec: 0.8, motion: 'none' } as const;
 
@@ -360,20 +412,24 @@ function sampleDetails(ctx: RenderContext, functionCount = 0): CardDetails {
 /**
  * Widgets have nothing to do on a still card: a countdown becomes the time and
  * venue in the same place and lettering, the date/time/venue rows become text,
- * and buttons are dropped.
+ * and buttons are dropped. (The Design Studio converts a board it draws for a
+ * card the same way.)
  */
-function widgetAsText(layer: WidgetLayer): LayerInput[] {
+export function widgetAsText(layer: WidgetLayer): LayerInput[] {
   const w = layer.widget;
   const base = { frame: layer.frame, opacity: layer.opacity, blend: layer.blend, locked: layer.locked, hidden: layer.hidden };
   if (w.type === 'countdown') {
+    // Readable on a printed card (13 at least), the venue on its own line where the box has room for two.
+    const size = Math.max(13, Math.round(w.size * 0.62));
+    const twoLines = layer.frame.h >= size * 2.4;
     return [
       {
         ...base,
         id: `${layer.id}-when`,
         name: 'Time and venue',
         kind: 'text',
-        content: { template: '{{custom.time}} · {{venue.name}}', fallback: { binding: 'venue.name', fallback: { binding: 'custom.time' } } },
-        style: { font: w.font, size: Math.max(9, Math.round(w.size * 0.62)), weight: 500, color: w.color, letterSpacing: 0.04, lineHeight: 1.2 },
+        content: { template: twoLines ? '{{custom.time}}\n{{venue.name}}' : '{{custom.time}} · {{venue.name}}', fallback: { binding: 'venue.name', fallback: { binding: 'custom.time' } } },
+        style: { font: w.font, size, weight: 500, color: w.color, letterSpacing: 0.04, lineHeight: 1.2 },
         overflow: 'shrink',
       },
     ];
@@ -417,11 +473,10 @@ export interface CardFromTemplateOptions {
  * format. The template is never changed.
  */
 export function cardFromTemplate(definition: TemplateDefinition, options: CardFromTemplateOptions = {}): CardDesign {
-  const hero = heroCanvas(definition);
-  if (!hero) throw new Error(`Template ${definition.templateKey} has no card design`);
   const format = options.format ?? 'phone';
   const spec = CARD_FORMATS[format];
-  const source = spec.source === 'desktop' ? (hero.desktop ?? hero.mobile) : hero.mobile;
+  const source = cardOrigin(definition, format)?.board;
+  if (!source) throw new Error(`Template ${definition.templateKey} has no card design`);
   const eventType = options.eventType ?? definition.eventTypes[0] ?? 'WEDDING';
   const languages = definition.languages.filter((l): l is (typeof CARD_LANGUAGES)[number] => (CARD_LANGUAGES as readonly string[]).includes(l));
   const language = languages.find((l) => l === options.language) ?? languages[0] ?? 'en';
@@ -432,6 +487,8 @@ export function cardFromTemplate(definition: TemplateDefinition, options: CardFr
   const layers: LayerInput[] = [];
   for (const layer of source.layers) {
     const when = layer.visibleWhen;
+    // Website-only layers (a countdown, a reply button) leave; card-only ones stay, without the condition.
+    if (!showsOn(when, 'card')) continue;
     if (when?.eventTypes && !when.eventTypes.includes(eventType)) continue;
     // Photo spots stay (the customer fills them); other conditions follow the sample invitation.
     if (when?.exists && !isCardPhotoBinding(when.exists) && isEmpty(resolveBinding(when.exists, sample))) continue;
@@ -627,7 +684,7 @@ export function withCardFormat(design: CardDesign, format: CardFormat, definitio
   const base = new Map(before.board.layers.map((l) => [l.id, l]));
   const fresh = new Map(after.board.layers.map((l) => [l.id, l]));
   const fittedById = new Map(fitted.layers.map((l) => [l.id, l]));
-  const sameArtboard = CARD_FORMATS[design.format].source === spec.source;
+  const sameArtboard = cardOrigin(definition, design.format)?.origin === cardOrigin(definition, format)?.origin;
   const k = Math.min(spec.width / design.board.width, spec.height / design.board.height);
 
   // The customer's elements in their order: the template's at the new layout, their own fitted.

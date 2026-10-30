@@ -14,7 +14,9 @@ import {
   ArrowLeft,
   ArrowUpToLine,
   Copy,
+  Globe,
   Group,
+  IdCard,
   Image as ImageIcon,
   Layers,
   Lock,
@@ -44,8 +46,10 @@ import {
   effectiveColors,
   effectiveFonts,
   SAMPLE_PRESETS,
+  showsOn,
   templateAssetIds,
   templateSampleContext,
+  templateStage,
   type Artboard,
   type CanvasSection,
   type Layer,
@@ -60,13 +64,14 @@ import { cn } from '@/lib/utils';
 import type { EditorProps } from '../studio/common';
 import { Alert, Badge, Button, Checkbox, Select } from '../ui';
 import { AssetPicker } from './asset-picker';
-import { ElementsPanel, PRESET_MIME } from './elements-panel';
+import { brokenCardRule, cardBoards, cardKeeps, cardOriginOf, cardRuleCounts, cardSafeBoard, drawCardFormat, isCardSourceSection, originWithout, removeCardFormat, settlePastedStages, stageLayerOf } from './card-boards';
+import { ElementsPanel, PRESET_MIME, type CardElements } from './elements-panel';
 import { ImportPanel } from './import-panel';
 import { InlineText, inlineEditable } from './inline-text';
 import { Inspector } from './inspector';
 import { LayersPanel } from './layers-panel';
-import { addPage, designPages, duplicatePage, movePage, pageBoard, removePage, sceneOf, sectionOf, toCanvasScene, writeBoard, type DesignPage, type Side } from './pages';
-import { PagesStrip } from './pages-strip';
+import { addPage, cardFormatOf, designPages, duplicatePage, movePage, pageBoard, removePage, sceneOf, sectionOf, toCanvasScene, writeBoard, type DesignPage, type Side } from './pages';
+import { PagesStrip, pageLabel } from './pages-strip';
 import { SceneBackdropStill } from './scene-backdrop';
 import { layerId, newLayer, type LayerPreset } from './presets';
 import {
@@ -90,11 +95,12 @@ const ROLE = 'canvas';
 const LANGUAGE_LABELS: Record<string, string> = { en: 'English', hi: 'हिन्दी', 'hi-Latn': 'Hinglish' };
 const ZOOM_STEPS = [0.1, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
-/** Keep `definition.assets` listing every image a board shows (sections and scenes), so publishing checks each licence. */
+/** Keep `definition.assets` listing every image a board shows (sections, scenes and the card's boards), so publishing checks each licence. */
 function syncCanvasAssets(d: TemplateDefinition) {
   const used = new Set<string>();
   d.website?.pages.forEach((p) => p.sections.forEach((s) => s.section === 'canvas' && s.canvas && canvasAssetIds(s.canvas).forEach((id) => used.add(id))));
   d.scenes?.forEach((s) => s.canvas && artboardAssetIds(s.canvas.board).forEach((id) => used.add(id)));
+  cardBoards(d).forEach((board) => artboardAssetIds(board).forEach((id) => used.add(id)));
   d.assets = [...d.assets.filter((a) => a.role !== ROLE && !used.has(a.assetId)), ...[...used].map((assetId) => ({ assetId, role: ROLE }))];
 }
 
@@ -125,13 +131,17 @@ const PANELS: Array<{ key: Panel; icon: LucideIcon }> = [
 /**
  * The Design Studio (docs/template-studio.md#design-studio), after Canva:
  * every board of the template (a website's canvas sections, a film's or a
- * card's scenes) as pages along the foot; elements to search and drag onto
- * the page, photos, layers and imports on the left; the selected layers'
- * properties, or the page's, on the right. Several layers can be picked
+ * card's scenes, a website's digital card in each format) as pages along the
+ * foot; elements to search and drag onto the page, photos, layers and imports
+ * on the left; the selected layers' properties, or the page's, on the right.
+ * The website's opening, which the card is made from, shows as the website or
+ * as the card (`visibleWhen.surfaces`). Several layers can be picked
  * (Shift-click or a marquee), moved, resized, grouped, aligned, distributed,
  * copied and pasted, and text is typed on the page. It edits the Studio's
  * draft through `edit`, which validates every change, so saving, checks and
- * publishing work as everywhere else; Ctrl+Z undoes any change made here.
+ * publishing work as everywhere else; a change that would break a card rule
+ * (docs/cards.md: a card's sizes and contents, its stage backdrop, blind
+ * finishes) is refused here with the rule. Ctrl+Z undoes any change made here.
  */
 export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving, dirty }: EditorProps & { pageId?: string | null; onClose: () => void; onSave: () => void; saving: boolean; dirty: boolean }) {
   const pages = useMemo(() => designPages(definition), [definition]);
@@ -140,6 +150,8 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
   const [requestedSide, setSide] = useState<Side>('mobile');
   const side: Side = page?.sides.includes(requestedSide) ? requestedSide : 'mobile';
   const [selection, setSelection] = useState<string[]>([]);
+  /** The board a card is made from (the website's opening) shown as the website or as the card (`visibleWhen.surfaces`). */
+  const [view, setView] = useState<'website' | 'card'>('website');
   const [zoomMode, setZoomMode] = useState<number | 'fit'>('fit');
   const [snapping, setSnapping] = useState(true);
   const [panel, setPanel] = useState<Panel>('elements');
@@ -176,30 +188,57 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
     return () => clearTimeout(id);
   }, [error]);
 
-  // A new page or side starts with nothing picked.
+  // A new page or side starts with nothing picked, shown as the website.
   useEffect(() => {
     setSelection([]);
     setEditingText(null);
+    setView('website');
   }, [page?.id, side]);
 
   const board: Artboard | null = page ? pageBoard(definition, page, side) : null;
   const scene: Scene | null = page ? sceneOf(definition, page) : null;
   const canvas: CanvasSection | null = page ? sectionOf(definition, page) : null;
+  const cardFormat = cardFormatOf(page);
+  const stage = templateStage(definition);
+  /** The website's opening, which the card is made from while its formats are fitted: it shows as either. */
+  const cardSource = page?.kind === 'section' && isCardSourceSection(definition, page.refId);
+  const surface: 'website' | 'card' = cardFormat ? 'card' : cardSource ? view : 'website';
+  /** Whether the opening shows a layer as the website, or keeps it when the card is made from it. */
+  const inView = (l: Layer, as: 'website' | 'card') => (as === 'card' ? cardKeeps(l) : showsOn(l.visibleWhen, 'website'));
   const picked = board ? pickedLayers(board, selection) : [];
   const single = picked.length === 1 ? picked[0]! : null;
+  const cardElements = useMemo<CardElements | null>(() => (cardFormat ? { stage, taken: !!(board && stageLayerOf(board)) } : null), [cardFormat, stage, board]);
+
+  // A layer picked that the board's view leaves out (a card-only line on the website, picked in Layers or just made card-only) shows the board as the surface it is on.
+  const pickedElsewhere = !!(cardSource && single && !inView(single, view));
+  useEffect(() => {
+    if (pickedElsewhere) setView((v) => (v === 'website' ? 'card' : 'website'));
+  }, [pickedElsewhere]);
+
+  /** The card rules the draft already breaks: a change may not break one more (card-boards.ts). */
+  const cardRules = useMemo(() => cardRuleCounts(definition), [definition]);
 
   /** One change to the draft, undoable; returns whether it was applied. */
   const change = useCallback(
     (mutate: (d: TemplateDefinition) => void, record = true): boolean => {
+      // Made once on a copy, so the card rules are checked before the Studio's edit takes it.
+      const next = structuredClone(definition);
+      mutate(next);
+      syncCanvasAssets(next);
+      const broken = brokenCardRule(cardRules, next);
+      if (broken) {
+        setError(broken);
+        return false;
+      }
       if (record) history.record(definition);
       const result = edit((d) => {
-        mutate(d);
-        syncCanvasAssets(d);
+        for (const key of Object.keys(d)) delete (d as Record<string, unknown>)[key];
+        Object.assign(d, next);
       });
       setError(result);
       return !result;
     },
-    [definition, edit, history],
+    [definition, edit, history, cardRules],
   );
   const replaceWith = (snapshot: TemplateDefinition) =>
     setError(
@@ -236,6 +275,12 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
   // ─── Adding ───
   const place = (preset: LayerPreset, at?: { x: number; y: number }, assetId?: string) => {
     if (!board) return;
+    if (preset.group === 'stage') {
+      // The whole card, under everything, on a board without paper texture (one per card: stageBackdropIssues).
+      const backdrop = newLayer(preset, board, new Set(board.layers.map((l) => l.id))) as unknown as Layer;
+      if (commitBoard({ ...board, texture: 'none', layers: [backdrop, ...board.layers] })) setSelection([backdrop.id]);
+      return;
+    }
     const input = newLayer(preset, board, new Set(board.layers.map((l) => l.id)), assetId) as LayerInput & { frame: Layer['frame'] };
     if (at) input.frame = { ...input.frame, x: Math.round(at.x - input.frame.w / 2), y: Math.round(at.y - input.frame.h / 2) };
     const layer = input as unknown as Layer;
@@ -271,7 +316,7 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
       /* no permission: the internal clipboard */
     }
     const clip = text ? readClipboard(text) : null;
-    if (clip) withBoard((b) => pasteLayers(b, clip));
+    if (clip) withBoard((b) => settlePastedStages(pasteLayers(b, clip), !!cardFormat));
   };
 
   const align = (mode: AlignMode) => withBoard((b) => alignLayers(b, selection, mode));
@@ -322,7 +367,7 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
       if (!board || !page?.onCanvas) return;
       if (mod && key === 'a') {
         e.preventDefault();
-        setSelection(board.layers.filter((l) => !l.hidden && !l.locked).map((l) => l.id));
+        setSelection(board.layers.filter((l) => pickable(l) && !l.locked).map((l) => l.id));
         return;
       }
       if (mod && key === 'v') {
@@ -392,6 +437,17 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
   const translator = useMemo(() => createTranslator(effectiveLanguage), [effectiveLanguage]);
   const theme = useMemo(() => themeStyle(definition.theme, colors, fonts), [definition.theme, colors, fonts]);
 
+  /**
+   * Layers picked on the board: those its view shows (the opening seen as the
+   * card shows what the card keeps), apart from a card's stage backdrop, which
+   * fills the card under everything (it is changed with nothing picked, or from
+   * Layers), so a marquee can start anywhere.
+   */
+  function pickable(l: Layer): boolean {
+    if (l.hidden || l.kind === 'stage') return false;
+    return cardSource ? inView(l, view) : showsOn(l.visibleWhen, surface);
+  }
+
   const fitZoom = board ? Math.max(0.1, Math.min((stageSize.w - 64) / board.width, (stageSize.h - 64) / board.height, 2)) : 1;
   const zoom = zoomMode === 'fit' ? fitZoom : zoomMode;
   const stepZoom = (dir: 1 | -1) => {
@@ -447,13 +503,29 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
       </div>
     );
   };
-  // A scene's illustrated backdrop is drawn behind its board, as the film shows it.
-  const renderBoard = (b: Artboard, mode: 'edit' | 'thumbnail' = 'edit', on: Scene | null = scene): ReactNode => (
+  // A scene's illustrated backdrop is drawn behind its board, as the film shows it; a card's board as a card shows it.
+  const renderBoard = (b: Artboard, mode: 'edit' | 'thumbnail' = 'edit', on: Scene | null = scene, as: 'website' | 'card' = surface): ReactNode => (
     <div lang={effectiveLanguage} className="bulava-template" style={{ ...theme, position: 'relative', width: '100%', height: mode === 'edit' ? '100%' : undefined, background: 'transparent' }}>
       {on?.backdrop ? <SceneBackdropStill scene={on} definition={definition} colors={colors} ctx={ctx} width={b.width * (mode === 'edit' ? zoom : 1)} height={b.height * (mode === 'edit' ? zoom : 1)} /> : null}
-      <CanvasArtboard board={b} ctx={ctx} colors={colors} fonts={fonts} t={translator} language={effectiveLanguage} timeZone={ctx.event.timezone} mode={mode} />
+      <CanvasArtboard board={b} ctx={ctx} colors={colors} fonts={fonts} t={translator} language={effectiveLanguage} timeZone={ctx.event.timezone} mode={mode} surface={as} />
     </div>
   );
+
+  // ─── The card's formats: drawn here, or fitted from another board ───
+  const cardOrigin = cardFormat ? cardOriginOf(definition, cardFormat) : null;
+  const drawFormat = () => cardFormat && change((d) => drawCardFormat(d, cardFormat));
+  const removeFormat = () => {
+    if (!cardFormat) return;
+    const fallback = originWithout(definition, cardFormat);
+    if (!window.confirm(fallback === 'none' ? t('design.card.removeConfirmSource') : t('design.card.removeConfirm', { source: t(`design.card.source.${fallback}`) }))) return;
+    setSelection([]);
+    change((d) => void removeCardFormat(d, cardFormat));
+  };
+  const showAs = (next: 'website' | 'card') => {
+    // Layers the other view leaves out are let go, so the view stays as chosen.
+    setSelection((sel) => sel.filter((id) => board.layers.some((l) => l.id === id && inView(l, next))));
+    setView(next);
+  };
 
   // Dropping an element from the panel onto the page (or a design file, to import).
   const drop = (e: DragEvent<HTMLDivElement>) => {
@@ -508,6 +580,24 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
               <Monitor className="size-4" />
             </Button>
           </>
+        ) : null}
+        {cardSource ? (
+          <div role="group" aria-label={t('design.view')} title={t('design.view.hint')} className="flex items-center gap-0.5 rounded-lg border border-stone-200 p-0.5">
+            <Button size="sm" variant={view === 'website' ? 'secondary' : 'ghost'} className="min-h-7 px-2" aria-pressed={view === 'website'} onClick={() => showAs('website')}>
+              <Globe className="size-3.5" /> {t('design.view.website')}
+            </Button>
+            <Button size="sm" variant={view === 'card' ? 'secondary' : 'ghost'} className="min-h-7 px-2" aria-pressed={view === 'card'} onClick={() => showAs('card')}>
+              <IdCard className="size-3.5" /> {t('design.view.card')}
+            </Button>
+          </div>
+        ) : null}
+        {cardFormat ? (
+          <div className="flex items-center gap-2 text-xs text-stone-600">
+            <IdCard className="size-4 text-stone-500" aria-hidden />
+            <span className="font-medium text-stone-800">{pageLabel(definition, page)}</span>
+            <span className="tabular-nums">{t('design.card.size', { width: board.width, height: board.height })}</span>
+            <Badge tone={page.onCanvas ? 'success' : 'neutral'}>{page.onCanvas ? t('design.card.drawnBadge') : t('design.card.fittedBadge')}</Badge>
+          </div>
         ) : null}
         <Button size="icon" variant="ghost" aria-label={t('design.zoomOut')} title={`${t('design.zoomOut')} (Ctrl −)`} onClick={() => stepZoom(-1)}>
           <Minus className="size-4" />
@@ -568,7 +658,7 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
           ))}
         </nav>
         <aside className="flex w-72 shrink-0 flex-col border-r border-stone-200 bg-white" aria-label={t(`design.panel.${panel}`)}>
-          {panel === 'elements' ? <ElementsPanel thumb={renderThumb} onAdd={(preset) => add(preset)} /> : null}
+          {panel === 'elements' ? <ElementsPanel thumb={renderThumb} onAdd={(preset) => add(preset)} card={cardElements} /> : null}
           {panel === 'photos' ? (
             <div className="space-y-3 p-3">
               <p className="text-xs text-stone-600">{t('design.photos.hint')}</p>
@@ -634,7 +724,8 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
           }}
           onPointerUp={() => void (pan.current = null)}
         >
-          {selection.length && page.onCanvas ? (
+          {/* Arranging is for what can move: a stage backdrop alone keeps its place (it fills the card). */}
+          {page.onCanvas && picked.some((l) => l.kind !== 'stage') ? (
             <div className="sticky top-2 z-30 mx-auto flex w-fit items-center gap-0.5 rounded-xl border border-stone-200 bg-white px-1.5 py-1 shadow-lg" role="toolbar" aria-label={t('design.selection', { count: selection.length })}>
               <span className="px-1.5 text-xs text-stone-500">{t('design.selection', { count: selection.length })}</span>
               <span className="mx-0.5 h-5 w-px bg-stone-200" aria-hidden />
@@ -667,9 +758,10 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
                 onSelection={setSelection}
                 onCommit={commitBoard}
                 snapping={snapping}
-                renderBoard={(b) => renderBoard(b)}
-                label={page.kind === 'scene' ? t('design.page.scene', { n: page.index + 1, seconds: scene?.durationSec ?? 0 }) : side === 'desktop' ? t('canvas.device.desktop') : t('canvas.device.mobile')}
-                selectable={() => page.onCanvas}
+                // The opening seen as the card: as the card is made from it (its widgets as words, the website's own layers left out).
+                renderBoard={(b) => renderBoard(cardSource && view === 'card' ? cardSafeBoard(definition, b) : b)}
+                label={page.kind === 'scene' ? t('design.page.scene', { n: page.index + 1, seconds: scene?.durationSec ?? 0 }) : cardFormat ? pageLabel(definition, page) : side === 'desktop' ? t('canvas.device.desktop') : t('canvas.device.mobile')}
+                selectable={(l) => page.onCanvas && pickable(l)}
                 onDoubleClick={(id) => {
                   const layer = board.layers.find((l) => l.id === id);
                   if (layer?.kind === 'text' && inlineEditable(layer) && !layer.locked) setEditingText(id);
@@ -693,6 +785,22 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
               ) : null}
             </div>
           </div>
+          {!page.onCanvas && cardFormat && cardOrigin ? (
+            <div className="sticky bottom-4 z-30 mx-auto w-[min(560px,90%)]">
+              <Alert tone="info">
+                <p>
+                  {cardOrigin === 'none'
+                    ? stage && cardFormat === 'phone'
+                      ? t('design.card.stageNote')
+                      : t('design.card.emptyNote')
+                    : t('design.card.fittedNote', { source: t(`design.card.source.${cardOrigin}`) })}
+                </p>
+                <Button size="sm" className="mt-2" onClick={drawFormat}>
+                  {t('design.card.draw')}
+                </Button>
+              </Alert>
+            </div>
+          ) : null}
           {!page.onCanvas && scene ? (
             <div className="sticky bottom-4 z-30 mx-auto w-[min(560px,90%)]">
               <Alert tone="warning">
@@ -746,6 +854,12 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
                       })
                   : undefined
               }
+              card={
+                cardFormat && cardOrigin
+                  ? { format: cardFormat, label: pageLabel(definition, page), origin: cardOrigin, fallback: originWithout(definition, cardFormat), stage, onDraw: drawFormat, onRemove: removeFormat }
+                  : undefined
+              }
+              surfaces={cardSource}
               onPickAsset={(cb) => setPicking(() => cb)}
               onDuplicate={() => withBoard((b) => duplicateLayers(b, selection))}
               onDelete={remove}
@@ -759,7 +873,7 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
         definition={definition}
         pages={pages}
         current={page.id}
-        draw={(b, p) => renderBoard(b, 'thumbnail', sceneOf(definition, p))}
+        draw={(b, p) => renderBoard(b, 'thumbnail', sceneOf(definition, p), p.kind === 'card' ? 'card' : 'website')}
         onPick={setCurrent}
         onAdd={() => {
           let id: string | null = null;
@@ -771,6 +885,7 @@ export function DesignStudio({ definition, pageId, edit, onClose, onSave, saving
         }}
         onMove={(by) => change((d) => movePage(d, page, by))}
         onRemove={() => {
+          if (cardFormat) return removeFormat();
           if (!window.confirm(t('design.page.removeConfirm'))) return;
           const at = pages.indexOf(page);
           if (change((d) => void removePage(d, page))) setCurrent(pages[at - 1]?.id ?? pages[at + 1]?.id ?? null);

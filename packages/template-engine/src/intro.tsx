@@ -6,16 +6,14 @@ import { cuspedHead } from './art/kit';
 import { easeInOut, RibbonCover, ZipperCover, type CoverProps } from './covers';
 import { Crescent, GateLeaf, Lantern, StarField } from './ornaments-signature';
 import { StageOpening, type StageOpeningPlan } from './stage/opening';
-import { INTRO_DONE_EVENT, isStageOpening } from './stage/openings';
+import { INTRO_DONE_EVENT, INTRO_OPEN_EVENT } from './intro-events';
+import { isStageOpening } from './stage/openings';
 
 export type IntroVariant = Exclude<IntroName, 'none'>;
 export type { StageOpeningPlan } from './stage/opening';
 
-/** Fired when the guest opens the invitation (a user gesture), e.g. to start music. */
-export const INTRO_OPEN_EVENT = 'bulava:intro-open';
-
-/** Fired when an opening has finished and the invitation is open (a stage opening: on the hero's rest pose). */
-export { INTRO_DONE_EVENT };
+/** The opening's window events (intro-events.ts, where listeners import them from). */
+export { INTRO_DONE_EVENT, INTRO_OPEN_EVENT };
 
 /**
  * A stage opening with no stage to play on (the hero redrawn on the canvas without it): its 2D twin,

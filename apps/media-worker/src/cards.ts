@@ -108,8 +108,10 @@ export async function renderCard(deps: CardDeps, exportId: string): Promise<'REA
     browser = await (await loadPuppeteer()).launch({
       executablePath: chromiumPath(),
       headless: true,
-      // No sandbox inside the container (no user namespaces); /dev/shm is small there.
-      args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage', '--hide-scrollbars', '--font-render-hinting=none', '--mute-audio', '--no-first-run'],
+      // No sandbox inside the container (no user namespaces); /dev/shm is small there. The compositor runs on
+      // SwiftShader with CPU raster, as stage films do (the image installs chromium-swiftshader): the software
+      // compositor of --disable-gpu leaves tiles of large 3D planes undrawn. Flat cards come out the same either way.
+      args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-rasterization', '--disable-dev-shm-usage', '--hide-scrollbars', '--font-render-hinting=none', '--mute-audio', '--no-first-run'],
       protocolTimeout: 60_000,
     });
     const page = await browser.newPage();

@@ -2,18 +2,28 @@ import { AuthAwareLink } from '@/components/marketing/account-links';
 import { ArrowLeft, ArrowRight, BookOpen, Check, Music, Play, Sparkles } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { createTranslator, getLanguage, type MessageKey } from '@bulava/localization';
+import { TemplateRenderer } from '@bulava/template-engine';
+import { templateSampleContext } from '@bulava/template-schema';
 import { SiteFooter, SiteHeader } from '@/components/marketing/site-chrome';
 import { TemplateCard } from '@/components/marketing/template-card';
 import { TemplatePreviewSwitcher } from '@/components/marketing/template-preview-switcher';
 import { UseTemplateButton } from '@/components/marketing/quick-start';
 import { StickyCta } from '@/components/marketing/sticky-cta';
-import { getGalleryTemplates, getPlans, getTemplate, tierPrice } from '@/lib/server-api';
+import { getGalleryTemplates, getPlans, getTemplate, getTemplateOrThrow, templateMovedTo, tierPrice } from '@/lib/server-api';
 import { getSiteConfig } from '@/lib/site-config';
 import { LikeButton } from '@/components/marketing/like-button';
 
 export const revalidate = 60;
+
+/**
+ * Every template page is drawn on its first visit and then served from the cache (refreshed at most
+ * once a minute), instead of drawing the template on the server for every request.
+ */
+export function generateStaticParams() {
+  return [];
+}
 
 const t = createTranslator('en');
 
@@ -37,8 +47,21 @@ export async function generateMetadata({ params }: { params: Promise<{ key: stri
 
 export default async function TemplateDetailPage({ params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
-  const [tpl, plans, all] = await Promise.all([getTemplate(key), getPlans(), getGalleryTemplates()]);
-  if (!tpl?.definition) notFound();
+  // Strict: an API that is away throws (the cache keeps the last good page) instead of caching a 404.
+  const [tpl, plans, all] = await Promise.all([getTemplateOrThrow(key), getPlans(), getGalleryTemplates()]);
+  if (!tpl?.definition) {
+    // A design retired as a lookalike leads on to the template kept in its place (ADR-084).
+    const moved = tpl ? null : await templateMovedTo(key);
+    if (moved) permanentRedirect(`/templates/${moved}`);
+    notFound();
+  }
+  const eventType = tpl.eventTypes[0] ?? 'WEDDING';
+  // A website's preview is drawn here, in English: the page's script only moves it between the phone and
+  // desktop frames, and the template engine loads only if the visitor asks for Hindi or the opening.
+  const preview =
+    tpl.definition.type === 'WEBSITE' ? (
+      <TemplateRenderer definition={tpl.definition} context={templateSampleContext(tpl.definition, { typeKey: eventType, language: 'en', tags: tpl.tags })} mode="preview" language="en" lazySections />
+    ) : null;
   const price = tierPrice(tpl.tier, plans);
   const related = all.filter((x) => x.key !== tpl.key && x.outputs.some((o) => tpl.outputs.includes(o)) && x.tags.some((g) => tpl.tags.includes(g))).slice(0, 4);
   const chip = 'inline-flex items-center gap-1.5 rounded-full bg-surface px-3 py-1 font-medium text-brand-700 shadow-clay-sm';
@@ -78,9 +101,14 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
           </Link>
           <div className="mt-8 grid gap-12 lg:grid-cols-[minmax(0,1fr)_420px]">
             <TemplatePreviewSwitcher
-              definition={tpl.definition}
-              eventType={tpl.eventTypes[0] ?? 'WEDDING'}
+              templateKey={tpl.key}
+              type={tpl.definition.type}
+              intro={tpl.definition.website?.intro ?? 'none'}
+              eventType={eventType}
               tags={tpl.tags}
+              preview={preview}
+              // Films and cards play in the browser's film player, which needs the whole design.
+              definition={tpl.definition.type === 'WEBSITE' ? undefined : tpl.definition}
               labels={{ mobile: t('templates.detail.mobile'), desktop: t('templates.detail.desktop'), note: t('templates.detail.previewNote'), playOpening: t('signature.play') }}
             />
             <aside className="lg:sticky lg:top-24 lg:self-start">
@@ -120,13 +148,13 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
                   {templateCta('btn-3d group/cta mt-6 min-h-14 w-full rounded-2xl text-base')}
                   {tpl.definition.type === 'WEBSITE' ? (
                     <>
-                      <Link href={`/templates/${tpl.key}/demo`} className="btn-3d btn-3d-light mt-3 min-h-12 w-full rounded-2xl text-brand-700">
+                      <Link href={`/templates/${tpl.key}/demo`} prefetch={false} className="btn-3d btn-3d-light mt-3 min-h-12 w-full rounded-2xl text-brand-700">
                         <Play aria-hidden className="size-3.5 fill-current" />
                         {t('templates.detail.demo')}
                       </Link>
                       {/* For people who would rather not give a number yet: the canvas keeps the design on their phone (ADR-063). */}
                       <p className="mt-4 text-center text-sm text-stone-600">
-                        <Link href={`/design/website/${tpl.key}${occasion}`} className="font-semibold text-brand-700 underline decoration-gold-300 underline-offset-4 hover:decoration-brand-700">
+                        <Link href={`/design/website/${tpl.key}${occasion}`} prefetch={false} className="font-semibold text-brand-700 underline decoration-gold-300 underline-offset-4 hover:decoration-brand-700">
                           {t('templates.detail.designFree')}
                         </Link>
                       </p>
@@ -135,6 +163,7 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
                   {/* Or have it made: a designer sends a preview with their names on WhatsApp (ADR-076). */}
                   <p className="mt-3 text-center text-sm text-stone-600">
                     <Link
+                      prefetch={false}
                       href={`/get-preview?template=${tpl.key}${tpl.eventTypes[0] ? `&event=${tpl.eventTypes[0]}` : ''}${tpl.definition.type === 'VIDEO' ? '&want=FILM' : ''}`}
                       className="font-semibold text-brand-700 underline decoration-gold-300 underline-offset-4 hover:decoration-brand-700"
                     >

@@ -44,7 +44,7 @@ Set in `.env.production` (`BULAVA_DOMAIN`, `BULAVA_ADMIN_DOMAIN`, `BULAVA_API_DO
 - **Rate limiting:** per-IP `limit_req` (20 r/s for the API, 30 r/s for pages, with bursts) and `limit_conn` in `bulava-nginx`. The API adds its own Redis-backed limits for sign-in, OTP, PIN, RSVP and registration.
 - **Health check:** `/nginx-health` answers only requests from `127.0.0.1` inside the container (Docker's check) and 404 for everyone else. `return` runs before `allow`/`deny` would, so the address is checked with `if`.
 - **WebSockets:** `Upgrade`/`Connection` headers are forwarded inside `bulava-nginx` for future realtime features. The host site would need the same two headers the day a feature uses them.
-- **Compression:** gzip for text, JSON, JS, CSS, SVG and fonts.
+- **Compression:** gzip for HTML, text, JSON, JS, CSS, SVG, fonts and the App Router's page data (`text/x-component`). The web app does not compress (`compress: false` in `apps/web/next.config.ts`): Next gzipped each streamed chunk on its own, so dynamic pages (guest pages, the galleries) came out 1.5 to 3 times larger than one pass of Nginx's gzip over the buffered response. Serving the web app without `bulava-nginx` in front therefore sends it uncompressed.
 - **Logs:** `bulava-nginx` logs JSON to stdout with `$uri` (not `$request_uri`), so query strings never reach the logs. The host site turns its own access log off to avoid a second copy.
 
 ## Cloudflare in front

@@ -3,6 +3,7 @@
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDownToLine, ArrowUpToLine, ChevronDown, ChevronUp, Copy, Maximize2, Trash2 } from 'lucide-react';
 import {
   BINDINGS,
+  bindingsIn,
   BLEND_MODES,
   BUTTON_ACTIONS,
   CAMERA_MOVES,
@@ -14,27 +15,41 @@ import {
   LAYER_ENTRANCES,
   LAYER_MOTIONS,
   ORNAMENT_LAYERS,
+  ORNAMENT_PRESS,
   ORNAMENT_SHADOWS,
+  PAPER_EDGES,
+  PAPER_LACES,
+  PAPER_OUTLINES,
+  PAPER_WINDOWS,
   SCENE_REVEALS,
   SHAPES,
+  STAGE_LAYER_POSES,
+  STAGE_META,
+  TEXT_PRESS,
   TEXT_SHADOWS,
   TEXT_TRANSFORMS,
   TEXTURES,
   type Artboard,
   type CanvasSection,
+  type CardFormat,
+  type Condition,
   type IconLayer,
   type ImageLayer,
   type Layer,
   type OrnamentLayer,
+  type PaperLayer,
   type Scene,
   type SceneLayer,
   type ShapeLayer,
+  type StageLayer,
+  type StageNameValue,
   type TextLayer,
   type ThemeColors,
   type WidgetLayer,
 } from '@bulava/template-schema';
 import { t } from '@/lib/i18n';
 import { Badge, Button, Input } from '../ui';
+import { stageLayerOf, type CardOrigin } from './card-boards';
 import { ColorField, FillField, FontField, Group, NumberField, Row, SelectField, TextField, ToggleField, ValueField } from './fields';
 import { desktopFromMobile, isIllustration } from './presets';
 
@@ -59,6 +74,10 @@ export interface InspectorProps {
   /** A film's or a card's scene (its length, transition, camera…); absent on a website. */
   scene?: Scene;
   onScene?: (mutate: (scene: Scene) => void) => void;
+  /** A digital card's page (docs/cards.md): its format, where its board comes from, drawing it and going back to fitted. */
+  card?: CardPage;
+  /** Layers may show on the website or the card alone (`visibleWhen.surfaces`): the boards a card is made from. */
+  surfaces?: boolean;
   /** Layers picked besides `layer` (the Design Studio picks several). */
   selectionCount?: number;
   onPickAsset: (cb: (assetId: string) => void) => void;
@@ -67,10 +86,89 @@ export interface InspectorProps {
   onReorder: (where: 'forward' | 'backward' | 'front' | 'back') => void;
 }
 
+/** A card page, as the inspector shows it. */
+export interface CardPage {
+  format: CardFormat;
+  /** Its page's label ("Card · Phone"). */
+  label: string;
+  origin: CardOrigin;
+  /** Where it would be fitted from without its drawing. */
+  fallback: CardOrigin;
+  /** The template's Signature 3D stage: a card's stage backdrop shows only its own. */
+  stage: StageNameValue | null;
+  onDraw: () => void;
+  onRemove: () => void;
+}
+
 /** The right-hand panel: the selected layer's properties, or the artboard's and section's when nothing is selected. */
 export function Inspector(p: InspectorProps) {
   if (!p.layer) return <BoardInspector {...p} />;
   return <LayerInspector {...p} layer={p.layer} />;
+}
+
+/** Blind finishes are the paper itself: decoration, never words a guest reads, never contrast-corrected. */
+const isBlind = (press: string) => press === 'emboss' || press === 'deboss';
+
+/** Where a card format's board comes from, in words. */
+function originText(origin: CardOrigin): string {
+  if (origin === 'drawn') return t('design.card.drawn');
+  if (origin === 'none') return t('design.card.empty');
+  return t('design.card.fittedFrom', { source: t(`design.card.source.${origin}`) });
+}
+
+/** A card format: its size, whether it is drawn here or fitted, and the way between the two. */
+function CardSettings({ card, board }: { card: CardPage; board: Artboard }) {
+  const drawn = card.origin === 'drawn';
+  return (
+    <Group title={card.label}>
+      <Row label={t('design.card.sizeLabel')}>
+        <p className="text-xs text-stone-800 tabular-nums">{t('design.card.size', { width: board.width, height: board.height })}</p>
+      </Row>
+      <Row label={t('design.card.state')}>
+        <p className="text-xs text-stone-800">{originText(card.origin)}</p>
+      </Row>
+      <p className="text-[11px] text-stone-500">{t(`design.card.hint.${card.format}`)}</p>
+      {drawn ? (
+        <>
+          <Button size="sm" variant="secondary" className="w-full" onClick={card.onRemove}>
+            {t('design.card.remove')}
+          </Button>
+          <p className="text-[11px] text-stone-500">{card.fallback === 'none' ? t('design.card.removeNone') : t('design.card.removeHint', { source: t(`design.card.source.${card.fallback}`) })}</p>
+        </>
+      ) : (
+        <>
+          <Button size="sm" className="w-full" onClick={card.onDraw}>
+            {t('design.card.draw')}
+          </Button>
+          <p className="text-[11px] text-stone-500">{card.origin === 'none' ? t('design.card.drawEmpty') : t('design.card.drawHint')}</p>
+        </>
+      )}
+    </Group>
+  );
+}
+
+/**
+ * A card's stage backdrop (docs/cards.md): the template's own Signature 3D
+ * set, still, at a pose, under its words veil. Its place is fixed (the whole
+ * card, upright, opaque, under everything), so only the camera and the veil
+ * change.
+ */
+function StageProps({ layer, onChange, onHidden }: { layer: StageLayer; onChange: (mutate: (layer: StageLayer) => void) => void; onHidden?: (hidden: boolean) => void }) {
+  const meta = STAGE_META[layer.stage];
+  return (
+    <Group title={t('design.stage.title')}>
+      <Row label={t('design.stage.venue')}>
+        <p className="truncate text-xs text-stone-800" title={`${layer.stage} · ${meta.architecture} · ${meta.time}`}>
+          {layer.stage} · {meta.architecture}
+        </p>
+      </Row>
+      <SelectField label={t('design.stage.pose')} value={layer.pose} onChange={(pose) => onChange((l) => void (l.pose = pose))} options={STAGE_LAYER_POSES.map((pose) => ({ value: pose, label: t(`design.stage.pose.${pose}`) }))} />
+      <ToggleField label={t('design.stage.veil')} checked={layer.veil} onChange={(veil) => onChange((l) => void (l.veil = veil))} />
+      <p className="text-[11px] text-stone-500">{t(meta.dark ? 'design.stage.veilDark' : 'design.stage.veilLight')}</p>
+      {onHidden ? <ToggleField label={t('canvas.hidden')} checked={layer.hidden} onChange={onHidden} /> : null}
+      <p className="text-[11px] text-stone-500">{t('design.stage.hint')}</p>
+    </Group>
+  );
 }
 
 const TRANSITIONS = ['none', 'fade', 'slide', 'wipe'] as const;
@@ -102,17 +200,46 @@ function SceneSettings({ scene, onScene }: { scene: Scene; onScene: (mutate: (sc
   );
 }
 
-function BoardInspector({ canvas, device, board, colors, onBoard, onCanvas, onPickAsset, scene, onScene }: InspectorProps) {
+function BoardInspector({ canvas, device, board, colors, onBoard, onCanvas, onPickAsset, scene, onScene, card }: InspectorProps) {
+  const stage = stageLayerOf(board);
+  // A card format still fitted is changed by drawing it first (its settings would follow the board it fits from).
+  const drawn = !card || card.origin === 'drawn';
   return (
     <div>
-      <Group title={t('canvas.artboard')}>
-        <NumberField label={t('canvas.width')} value={board.width} min={200} max={4000} onChange={(width) => onBoard((b) => void (b.width = Math.round(width)))} />
-        <NumberField label={t('canvas.height')} value={board.height} min={100} max={8000} onChange={(height) => onBoard((b) => void (b.height = Math.round(height)))} />
-        <FillField value={board.background} onChange={(background) => onBoard((b) => void (b.background = background))} colors={colors} onPickAsset={onPickAsset} />
-        <SelectField label={t('canvas.effect')} value={board.effect} onChange={(effect) => onBoard((b) => void (b.effect = effect))} options={EFFECTS} />
-        <SelectField label={t('canvas.texture')} value={board.texture} onChange={(texture) => onBoard((b) => void (b.texture = texture))} options={TEXTURES.map((x) => ({ value: x, label: t(`canvas.texture.${x}`) }))} />
-        {board.texture !== 'none' ? <NumberField label={t('canvas.textureStrength')} value={board.textureStrength} min={0} max={1} step={0.05} onChange={(n) => onBoard((b) => void (b.textureStrength = n))} /> : null}
-      </Group>
+      {card ? <CardSettings card={card} board={board} /> : null}
+      {drawn ? (
+        <Group title={t('canvas.artboard')}>
+          {/* A card's size is its format's. */}
+          {card ? null : (
+            <>
+              <NumberField label={t('canvas.width')} value={board.width} min={200} max={4000} onChange={(width) => onBoard((b) => void (b.width = Math.round(width)))} />
+              <NumberField label={t('canvas.height')} value={board.height} min={100} max={8000} onChange={(height) => onBoard((b) => void (b.height = Math.round(height)))} />
+            </>
+          )}
+          <FillField value={board.background} onChange={(background) => onBoard((b) => void (b.background = background))} colors={colors} onPickAsset={onPickAsset} />
+          {/* A card is still: it leaves ambient effects out. */}
+          {card ? null : <SelectField label={t('canvas.effect')} value={board.effect} onChange={(effect) => onBoard((b) => void (b.effect = effect))} options={EFFECTS} />}
+          {stage ? (
+            <Row label={t('canvas.texture')}>
+              <p className="text-xs text-stone-600">{t('design.stage.texture')}</p>
+            </Row>
+          ) : (
+            <SelectField label={t('canvas.texture')} value={board.texture} onChange={(texture) => onBoard((b) => void (b.texture = texture))} options={TEXTURES.map((x) => ({ value: x, label: t(`canvas.texture.${x}`) }))} />
+          )}
+          {!stage && board.texture !== 'none' ? <NumberField label={t('canvas.textureStrength')} value={board.textureStrength} min={0} max={1} step={0.05} onChange={(n) => onBoard((b) => void (b.textureStrength = n))} /> : null}
+        </Group>
+      ) : null}
+      {drawn && stage ? (
+        <StageProps
+          layer={stage}
+          onChange={(mutate) =>
+            onBoard((b) => {
+              const l = b.layers.find((x) => x.id === stage.id);
+              if (l?.kind === 'stage') mutate(l);
+            })
+          }
+        />
+      ) : null}
       {scene && onScene ? <SceneSettings scene={scene} onScene={onScene} /> : null}
       {canvas && onCanvas ? (
       <Group title={t('canvas.canvasSettings')}>
@@ -139,7 +266,19 @@ function BoardInspector({ canvas, device, board, colors, onBoard, onCanvas, onPi
   );
 }
 
-function LayerInspector({ layer, board, colors, textSlots, onLayer, onPickAsset, onDuplicate, onDelete, onReorder }: InspectorProps & { layer: Layer }) {
+const SURFACE_CHOICES = ['both', 'website', 'card'] as const;
+type SurfaceChoice = (typeof SURFACE_CHOICES)[number];
+/** Which surfaces a condition shows a layer on: both (no `surfaces`), or one. */
+const surfaceChoice = (when: Condition | undefined): SurfaceChoice => (when?.surfaces?.length === 1 ? when.surfaces[0]! : 'both');
+
+/** Changes a layer's condition, dropping what is empty, and the condition when nothing is left. */
+function setWhen(layer: Layer, patch: Partial<Condition>): void {
+  const next: Record<string, unknown> = { ...(layer.visibleWhen ?? {}), ...patch };
+  for (const [key, value] of Object.entries(next)) if (value === undefined || value === '' || (Array.isArray(value) && !value.length)) delete next[key];
+  layer.visibleWhen = Object.keys(next).length ? (next as Condition) : undefined;
+}
+
+function LayerInspector({ layer, board, colors, textSlots, onLayer, onPickAsset, onDuplicate, onDelete, onReorder, card, surfaces }: InspectorProps & { layer: Layer }) {
   const f = layer.frame;
   const setFrame = (patch: Partial<Layer['frame']>) => onLayer((l) => void (l.frame = { ...l.frame, ...patch }));
   const alignButtons: Array<{ label: string; icon: typeof AlignStartVertical; apply: () => void }> = [
@@ -171,90 +310,110 @@ function LayerInspector({ layer, board, colors, textSlots, onLayer, onPickAsset,
             <ArrowDownToLine className="size-4" />
           </Button>
           <span className="flex-1" />
-          <Button size="icon" variant="ghost" aria-label={t('canvas.duplicate')} title={t('canvas.duplicate')} onClick={onDuplicate}>
-            <Copy className="size-4" />
-          </Button>
+          {/* A card has one stage backdrop. */}
+          {layer.kind === 'stage' ? null : (
+            <Button size="icon" variant="ghost" aria-label={t('canvas.duplicate')} title={t('canvas.duplicate')} onClick={onDuplicate}>
+              <Copy className="size-4" />
+            </Button>
+          )}
           <Button size="icon" variant="ghost" className="text-red-700 hover:bg-red-50" aria-label={t('canvas.delete')} title={t('canvas.delete')} onClick={onDelete}>
             <Trash2 className="size-4" />
           </Button>
         </div>
       </div>
 
-      <Group title={t('canvas.position')}>
-        <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-          <NumberField compact label={t('canvas.x')} value={f.x} min={-4000} max={8000} onChange={(x) => setFrame({ x })} />
-          <NumberField compact label={t('canvas.y')} value={f.y} min={-4000} max={8000} onChange={(y) => setFrame({ y })} />
-          <NumberField compact label={t('canvas.w')} value={f.w} min={1} max={8000} onChange={(w) => setFrame({ w })} />
-          <NumberField compact label={t('canvas.h')} value={f.h} min={1} max={8000} onChange={(h) => setFrame({ h })} />
-          <NumberField compact label={t('canvas.rotate')} value={f.rotate} min={-360} max={360} suffix="°" onChange={(rotate) => setFrame({ rotate })} />
-          <NumberField compact label={t('canvas.opacity')} value={layer.opacity} min={0} max={1} step={0.05} onChange={(opacity) => onLayer((l) => void (l.opacity = opacity))} />
-        </div>
-        <SelectField label={t('canvas.blend')} value={layer.blend} onChange={(blend) => onLayer((l) => void (l.blend = blend))} options={BLEND_MODES.map((m) => ({ value: m, label: t(`canvas.blend.${m}`) }))} />
-        <Row label={t('canvas.align')}>
-          <div className="flex flex-wrap gap-0.5">
-            {alignButtons.map((a) => (
-              <Button key={a.label} size="icon" variant="ghost" className="size-7" aria-label={a.label} title={a.label} onClick={a.apply}>
-                <a.icon className="size-4" />
-              </Button>
-            ))}
-            <Button size="icon" variant="ghost" className="size-7" aria-label={t('canvas.fillBoard')} title={t('canvas.fillBoard')} onClick={() => setFrame({ x: 0, y: 0, w: board.width, h: board.height, rotate: 0 })}>
-              <Maximize2 className="size-4" />
-            </Button>
+      {/* A stage backdrop's place is fixed: the whole card, upright and opaque. */}
+      {layer.kind === 'stage' ? null : (
+        <Group title={t('canvas.position')}>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+            <NumberField compact label={t('canvas.x')} value={f.x} min={-4000} max={8000} onChange={(x) => setFrame({ x })} />
+            <NumberField compact label={t('canvas.y')} value={f.y} min={-4000} max={8000} onChange={(y) => setFrame({ y })} />
+            <NumberField compact label={t('canvas.w')} value={f.w} min={1} max={8000} onChange={(w) => setFrame({ w })} />
+            <NumberField compact label={t('canvas.h')} value={f.h} min={1} max={8000} onChange={(h) => setFrame({ h })} />
+            <NumberField compact label={t('canvas.rotate')} value={f.rotate} min={-360} max={360} suffix="°" onChange={(rotate) => setFrame({ rotate })} />
+            <NumberField compact label={t('canvas.opacity')} value={layer.opacity} min={0} max={1} step={0.05} onChange={(opacity) => onLayer((l) => void (l.opacity = opacity))} />
           </div>
-        </Row>
-        <div className="flex gap-3">
-          <ToggleField label={t('canvas.hidden')} checked={layer.hidden} onChange={(v) => onLayer((l) => void (l.hidden = v))} />
-          <ToggleField label={t('canvas.locked')} checked={layer.locked} onChange={(v) => onLayer((l) => void (l.locked = v))} />
-        </div>
-      </Group>
+          <SelectField label={t('canvas.blend')} value={layer.blend} onChange={(blend) => onLayer((l) => void (l.blend = blend))} options={BLEND_MODES.map((m) => ({ value: m, label: t(`canvas.blend.${m}`) }))} />
+          <Row label={t('canvas.align')}>
+            <div className="flex flex-wrap gap-0.5">
+              {alignButtons.map((a) => (
+                <Button key={a.label} size="icon" variant="ghost" className="size-7" aria-label={a.label} title={a.label} onClick={a.apply}>
+                  <a.icon className="size-4" />
+                </Button>
+              ))}
+              <Button size="icon" variant="ghost" className="size-7" aria-label={t('canvas.fillBoard')} title={t('canvas.fillBoard')} onClick={() => setFrame({ x: 0, y: 0, w: board.width, h: board.height, rotate: 0 })}>
+                <Maximize2 className="size-4" />
+              </Button>
+            </div>
+          </Row>
+          <div className="flex gap-3">
+            <ToggleField label={t('canvas.hidden')} checked={layer.hidden} onChange={(v) => onLayer((l) => void (l.hidden = v))} />
+            <ToggleField label={t('canvas.locked')} checked={layer.locked} onChange={(v) => onLayer((l) => void (l.locked = v))} />
+          </div>
+        </Group>
+      )}
 
-      {layer.kind === 'text' ? <TextProps layer={layer} colors={colors} textSlots={textSlots} onLayer={onLayer} /> : null}
+      {layer.kind === 'text' ? <TextProps layer={layer} colors={colors} textSlots={textSlots} onLayer={onLayer} card={!!card} /> : null}
       {layer.kind === 'image' ? <ImageProps layer={layer} colors={colors} onLayer={onLayer} onPickAsset={onPickAsset} /> : null}
       {layer.kind === 'shape' ? <ShapeProps layer={layer} colors={colors} onLayer={onLayer} onPickAsset={onPickAsset} /> : null}
-      {layer.kind === 'ornament' ? <OrnamentProps layer={layer} colors={colors} onLayer={onLayer} /> : null}
+      {layer.kind === 'ornament' ? <OrnamentProps layer={layer} colors={colors} onLayer={onLayer} card={!!card} /> : null}
       {layer.kind === 'icon' ? <IconProps layer={layer} colors={colors} onLayer={onLayer} /> : null}
       {layer.kind === 'widget' ? <WidgetProps layer={layer} colors={colors} textSlots={textSlots} onLayer={onLayer} /> : null}
       {layer.kind === 'scene' ? <SceneProps layer={layer} onLayer={onLayer} /> : null}
-
-      <Group title={t('canvas.visibility')} open={!!layer.visibleWhen}>
-        <TextField
-          label={t('canvas.exists')}
-          value={layer.visibleWhen?.exists ?? ''}
-          list="canvas-bindings"
-          onChange={(v) =>
+      {layer.kind === 'paper' ? <PaperProps layer={layer} colors={colors} onLayer={onLayer} onPickAsset={onPickAsset} /> : null}
+      {layer.kind === 'stage' ? (
+        <StageProps
+          layer={layer}
+          onChange={(mutate) =>
             onLayer((l) => {
-              const exists = v.trim();
-              const next: { exists?: string; eventTypes?: string[] } = { ...(l.visibleWhen ?? {}), exists: exists || undefined };
-              if (!next.exists) delete next.exists;
-              l.visibleWhen = next.exists || next.eventTypes?.length ? next : undefined;
+              if (l.kind === 'stage') mutate(l);
             })
           }
+          onHidden={(hidden) => onLayer((l) => void (l.hidden = hidden))}
         />
+      ) : null}
+
+      <Group title={t('canvas.visibility')} open={!!layer.visibleWhen}>
+        {/* The boards a card is made from: a countdown for the website, a printed line for the card, in one place. */}
+        {surfaces || layer.visibleWhen?.surfaces ? (
+          <>
+            <SelectField
+              label={t('canvas.surfaces')}
+              value={surfaceChoice(layer.visibleWhen)}
+              onChange={(choice) => onLayer((l) => setWhen(l, { surfaces: choice === 'both' ? undefined : [choice] }))}
+              options={SURFACE_CHOICES.map((choice) => ({ value: choice, label: t(`canvas.surfaces.${choice}`) }))}
+            />
+            <p className="text-[11px] text-stone-500">{t('canvas.surfaces.hint')}</p>
+          </>
+        ) : null}
+        <TextField label={t('canvas.exists')} value={layer.visibleWhen?.exists ?? ''} list="canvas-bindings" onChange={(v) => onLayer((l) => setWhen(l, { exists: v.trim() || undefined }))} />
         <TextField
           label={t('canvas.eventTypes')}
           value={layer.visibleWhen?.eventTypes?.join(', ') ?? ''}
           placeholder="WEDDING, ENGAGEMENT"
           maxLength={400}
           onChange={(v) =>
-            onLayer((l) => {
-              const eventTypes = v
-                .split(',')
-                .map((s) => s.trim().toUpperCase())
-                .filter(Boolean);
-              const next: { exists?: string; eventTypes?: string[] } = { ...(l.visibleWhen ?? {}), eventTypes: eventTypes.length ? eventTypes : undefined };
-              if (!next.eventTypes) delete next.eventTypes;
-              l.visibleWhen = next.exists || next.eventTypes?.length ? next : undefined;
-            })
+            onLayer((l) =>
+              setWhen(l, {
+                eventTypes: v
+                  .split(',')
+                  .map((s) => s.trim().toUpperCase())
+                  .filter(Boolean),
+              }),
+            )
           }
         />
       </Group>
 
-      <Group title={t('canvas.animation')} open={layer.animation.entrance !== 'none' || layer.animation.motion !== 'none'}>
-        <SelectField label={t('canvas.entrance')} value={layer.animation.entrance} onChange={(entrance) => onLayer((l) => void (l.animation.entrance = entrance))} options={LAYER_ENTRANCES} />
-        <NumberField label={t('canvas.delay')} value={layer.animation.delaySec} min={0} max={10} step={0.1} suffix="s" onChange={(delaySec) => onLayer((l) => void (l.animation.delaySec = delaySec))} />
-        <NumberField label={t('canvas.duration')} value={layer.animation.durationSec} min={0.1} max={6} step={0.1} suffix="s" onChange={(durationSec) => onLayer((l) => void (l.animation.durationSec = durationSec))} />
-        <SelectField label={t('canvas.motion')} value={layer.animation.motion} onChange={(motion) => onLayer((l) => void (l.animation.motion = motion))} options={LAYER_MOTIONS} />
-      </Group>
+      {/* A card is still: it leaves entrances and motion out. */}
+      {card ? null : (
+        <Group title={t('canvas.animation')} open={layer.animation.entrance !== 'none' || layer.animation.motion !== 'none'}>
+          <SelectField label={t('canvas.entrance')} value={layer.animation.entrance} onChange={(entrance) => onLayer((l) => void (l.animation.entrance = entrance))} options={LAYER_ENTRANCES} />
+          <NumberField label={t('canvas.delay')} value={layer.animation.delaySec} min={0} max={10} step={0.1} suffix="s" onChange={(delaySec) => onLayer((l) => void (l.animation.delaySec = delaySec))} />
+          <NumberField label={t('canvas.duration')} value={layer.animation.durationSec} min={0.1} max={6} step={0.1} suffix="s" onChange={(durationSec) => onLayer((l) => void (l.animation.durationSec = durationSec))} />
+          <SelectField label={t('canvas.motion')} value={layer.animation.motion} onChange={(motion) => onLayer((l) => void (l.animation.motion = motion))} options={LAYER_MOTIONS} />
+        </Group>
+      )}
     </div>
   );
 }
@@ -269,37 +428,73 @@ function narrow<L extends Layer>(onLayer: InspectorProps['onLayer'], kind: L['ki
     });
 }
 
-function TextProps({ layer, colors, textSlots, onLayer }: { layer: TextLayer; colors: ThemeColors; textSlots: InspectorProps['textSlots']; onLayer: InspectorProps['onLayer'] }) {
+function TextProps({ layer, colors, textSlots, onLayer, card }: { layer: TextLayer; colors: ThemeColors; textSlots: InspectorProps['textSlots']; onLayer: InspectorProps['onLayer']; card: boolean }) {
   const edit = narrow<TextLayer>(onLayer, 'text');
   const s = layer.style;
+  const blind = isBlind(s.press);
   return (
-    <Group title={t('canvas.text')}>
-      <ValueField label={t('canvas.content')} value={layer.content} onChange={(content) => edit((l) => void (l.content = content))} textSlots={textSlots} multiline />
-      <FontField label={t('canvas.font')} value={s.font} onChange={(font) => edit((l) => void (l.style.font = font as TextLayer['style']['font']))} />
-      <div className="grid grid-cols-2 gap-x-3 gap-y-2">
-        <NumberField compact label={t('canvas.size')} value={s.size} min={6} max={600} onChange={(size) => edit((l) => void (l.style.size = size))} />
-        <SelectField compact label={t('canvas.weight')} value={String(s.weight) as (typeof WEIGHTS)[number]} onChange={(w) => edit((l) => void (l.style.weight = Number(w)))} options={WEIGHTS} />
-        <NumberField compact label={t('canvas.lineHeight')} value={s.lineHeight} min={0.7} max={3} step={0.05} onChange={(lineHeight) => edit((l) => void (l.style.lineHeight = lineHeight))} />
-        <NumberField compact label={t('canvas.letterSpacing')} value={s.letterSpacing} min={-0.2} max={1} step={0.01} onChange={(letterSpacing) => edit((l) => void (l.style.letterSpacing = letterSpacing))} />
-      </div>
-      <ColorField label={t('canvas.color')} value={s.color} onChange={(color) => edit((l) => void (l.style.color = color ?? 'text'))} colors={colors} />
-      <SelectField label={t('canvas.textAlign')} value={s.align} onChange={(align) => edit((l) => void (l.style.align = align))} options={['left', 'center', 'right']} />
-      <SelectField label={t('canvas.valign')} value={s.valign} onChange={(valign) => edit((l) => void (l.style.valign = valign))} options={['top', 'middle', 'bottom']} />
-      <SelectField label={t('canvas.transform')} value={s.transform} onChange={(transform) => edit((l) => void (l.style.transform = transform))} options={TEXT_TRANSFORMS} />
-      <SelectField label={t('canvas.shadow')} value={s.shadow} onChange={(shadow) => edit((l) => void (l.style.shadow = shadow))} options={TEXT_SHADOWS} />
+    <>
+      <Group title={t('canvas.text')}>
+        <ValueField label={t('canvas.content')} value={layer.content} onChange={(content) => edit((l) => void (l.content = content))} textSlots={textSlots} multiline />
+        {card ? <p className="text-[11px] text-stone-500">{t('design.card.textHint')}</p> : null}
+        <FontField label={t('canvas.font')} value={s.font} onChange={(font) => edit((l) => void (l.style.font = font as TextLayer['style']['font']))} />
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+          <NumberField compact label={t('canvas.size')} value={s.size} min={6} max={600} onChange={(size) => edit((l) => void (l.style.size = size))} />
+          <SelectField compact label={t('canvas.weight')} value={String(s.weight) as (typeof WEIGHTS)[number]} onChange={(w) => edit((l) => void (l.style.weight = Number(w)))} options={WEIGHTS} />
+          <NumberField compact label={t('canvas.lineHeight')} value={s.lineHeight} min={0.7} max={3} step={0.05} onChange={(lineHeight) => edit((l) => void (l.style.lineHeight = lineHeight))} />
+          <NumberField compact label={t('canvas.letterSpacing')} value={s.letterSpacing} min={-0.2} max={1} step={0.01} onChange={(letterSpacing) => edit((l) => void (l.style.letterSpacing = letterSpacing))} />
+        </div>
+        <ColorField label={t('canvas.color')} value={s.color} onChange={(color) => edit((l) => void (l.style.color = color ?? 'text'))} colors={colors} />
+        <SelectField label={t('canvas.textAlign')} value={s.align} onChange={(align) => edit((l) => void (l.style.align = align))} options={['left', 'center', 'right']} />
+        <SelectField label={t('canvas.valign')} value={s.valign} onChange={(valign) => edit((l) => void (l.style.valign = valign))} options={['top', 'middle', 'bottom']} />
+        <SelectField label={t('canvas.transform')} value={s.transform} onChange={(transform) => edit((l) => void (l.style.transform = transform))} options={TEXT_TRANSFORMS} />
+        <SelectField label={t('canvas.shadow')} value={s.shadow} onChange={(shadow) => edit((l) => void (l.style.shadow = shadow))} options={TEXT_SHADOWS} />
+        <SelectField
+          label={t('canvas.overflow')}
+          value={layer.overflow}
+          onChange={(overflow) => edit((l) => void (l.overflow = overflow))}
+          options={[
+            { value: 'shrink', label: t('canvas.overflow.shrink') },
+            { value: 'wrap', label: t('canvas.overflow.wrap') },
+            { value: 'clip', label: t('canvas.overflow.clip') },
+          ]}
+        />
+        <ToggleField label={t('canvas.italic')} checked={s.italic} onChange={(italic) => edit((l) => void (l.style.italic = italic))} />
+        {blind ? <p className="text-[11px] text-stone-500">{t('canvas.contrast.blind')}</p> : <ToggleField label={t('canvas.contrast')} checked={s.contrast} onChange={(contrast) => edit((l) => void (l.style.contrast = contrast))} />}
+      </Group>
+      <TextFinish layer={layer} edit={edit} card={card} />
+    </>
+  );
+}
+
+/**
+ * How the words are printed (docs/cards.md): flat, letterpress, blind emboss
+ * or deboss, or raised ink, with metallic foil and its sheen. Blind finishes
+ * are the paper itself: never on words that show the event's details, and
+ * never contrast-corrected (choosing one switches the correction off).
+ */
+function TextFinish({ layer, edit, card }: { layer: TextLayer; edit: Edit<TextLayer>; card: boolean }) {
+  const s = layer.style;
+  const blind = isBlind(s.press);
+  // Names, dates and places are printed in ink (validateTemplateDefinition).
+  const details = bindingsIn(layer.content).length > 0;
+  return (
+    <Group title={t('canvas.finish')} open={card || s.press !== 'none' || s.foil}>
       <SelectField
-        label={t('canvas.overflow')}
-        value={layer.overflow}
-        onChange={(overflow) => edit((l) => void (l.overflow = overflow))}
-        options={[
-          { value: 'shrink', label: t('canvas.overflow.shrink') },
-          { value: 'wrap', label: t('canvas.overflow.wrap') },
-          { value: 'clip', label: t('canvas.overflow.clip') },
-        ]}
+        label={t('canvas.press')}
+        value={s.press}
+        onChange={(press) =>
+          edit((l) => {
+            l.style.press = press;
+            if (isBlind(press)) l.style.contrast = false;
+          })
+        }
+        options={TEXT_PRESS.filter((press) => !details || !isBlind(press) || press === s.press).map((press) => ({ value: press, label: t(`canvas.press.${press}`) }))}
       />
-      <ToggleField label={t('canvas.italic')} checked={s.italic} onChange={(italic) => edit((l) => void (l.style.italic = italic))} />
-      <ToggleField label={t('canvas.foil')} checked={s.foil} onChange={(foil) => edit((l) => void (l.style.foil = foil))} />
-      <ToggleField label={t('canvas.contrast')} checked={s.contrast} onChange={(contrast) => edit((l) => void (l.style.contrast = contrast))} />
+      <p className="text-[11px] text-stone-500">{details ? t('canvas.press.inked') : t('canvas.press.rule')}</p>
+      {/* A blind finish is the paper itself: never foil. */}
+      {blind ? null : <ToggleField label={t('canvas.foil')} checked={s.foil} onChange={(foil) => edit((l) => void (l.style.foil = foil))} />}
+      {s.foil && !blind ? <ToggleField label={t('canvas.sheen')} checked={s.sheen} onChange={(sheen) => edit((l) => void (l.style.sheen = sheen))} /> : null}
     </Group>
   );
 }
@@ -372,20 +567,87 @@ function ShapeProps({ layer, colors, onLayer, onPickAsset }: { layer: ShapeLayer
   );
 }
 
-function OrnamentProps({ layer, colors, onLayer }: { layer: OrnamentLayer; colors: ThemeColors; onLayer: InspectorProps['onLayer'] }) {
+function OrnamentProps({ layer, colors, onLayer, card }: { layer: OrnamentLayer; colors: ThemeColors; onLayer: InspectorProps['onLayer']; card: boolean }) {
   const edit = narrow<OrnamentLayer>(onLayer, 'ornament');
   return (
-    <Group title={t('canvas.ornament')}>
-      <SelectField label={t('canvas.ornament')} value={layer.ornament} onChange={(ornament) => edit((l) => void (l.ornament = ornament))} options={ORNAMENT_LAYERS} />
-      <ColorField label={t('canvas.color')} value={layer.color} onChange={(color) => edit((l) => void (l.color = color ?? 'secondary'))} colors={colors} />
-      {isIllustration(layer.ornament) ? <p className="text-[11px] text-stone-500">{t('canvas.illustrationHint')}</p> : null}
-      <SelectField label={t('canvas.shadow')} value={layer.shadow} onChange={(shadow) => edit((l) => void (l.shadow = shadow))} options={ORNAMENT_SHADOWS.map((x) => ({ value: x, label: t(`canvas.ornamentShadow.${x}`) }))} />
-      <div className="flex flex-wrap gap-x-3">
+    <>
+      <Group title={t('canvas.ornament')}>
+        <SelectField label={t('canvas.ornament')} value={layer.ornament} onChange={(ornament) => edit((l) => void (l.ornament = ornament))} options={ORNAMENT_LAYERS} />
+        <ColorField label={t('canvas.color')} value={layer.color} onChange={(color) => edit((l) => void (l.color = color ?? 'secondary'))} colors={colors} />
+        {isIllustration(layer.ornament) ? <p className="text-[11px] text-stone-500">{t('canvas.illustrationHint')}</p> : null}
+        <SelectField label={t('canvas.shadow')} value={layer.shadow} onChange={(shadow) => edit((l) => void (l.shadow = shadow))} options={ORNAMENT_SHADOWS.map((x) => ({ value: x, label: t(`canvas.ornamentShadow.${x}`) }))} />
+        <div className="flex flex-wrap gap-x-3">
+          <ToggleField label={t('canvas.flipX')} checked={layer.flipX} onChange={(flipX) => edit((l) => void (l.flipX = flipX))} />
+          <ToggleField label={t('canvas.flipY')} checked={layer.flipY} onChange={(flipY) => edit((l) => void (l.flipY = flipY))} />
+        </div>
+      </Group>
+      {/* Pressed into the paper or inked, with foil and its sheen. */}
+      <Group title={t('canvas.finish')} open={card || layer.press !== 'none' || layer.foil}>
+        <SelectField label={t('canvas.press')} value={layer.press} onChange={(press) => edit((l) => void (l.press = press))} options={ORNAMENT_PRESS.map((press) => ({ value: press, label: t(`canvas.press.${press}`) }))} />
+        <p className="text-[11px] text-stone-500">{t('canvas.press.ornament')}</p>
         <ToggleField label={t('canvas.foil')} checked={layer.foil} onChange={(foil) => edit((l) => void (l.foil = foil))} />
-        <ToggleField label={t('canvas.flipX')} checked={layer.flipX} onChange={(flipX) => edit((l) => void (l.flipX = flipX))} />
-        <ToggleField label={t('canvas.flipY')} checked={layer.flipY} onChange={(flipY) => edit((l) => void (l.flipY = flipY))} />
-      </div>
-    </Group>
+        {layer.foil ? <ToggleField label={t('canvas.sheen')} checked={layer.sheen} onChange={(sheen) => edit((l) => void (l.sheen = sheen))} /> : null}
+      </Group>
+    </>
+  );
+}
+
+/** A sheet of paper: its stock, its cut and edge, a window, lace, how high it stands, vellum, gilding, a blind border and fibres. */
+function PaperProps({ layer, colors, onLayer, onPickAsset }: { layer: PaperLayer; colors: ThemeColors; onLayer: InspectorProps['onLayer']; onPickAsset: InspectorProps['onPickAsset'] }) {
+  const edit = narrow<PaperLayer>(onLayer, 'paper');
+  const win = layer.window;
+  const lace = layer.lace;
+  return (
+    <>
+      <Group title={t('canvas.paper')}>
+        <FillField value={layer.fill} onChange={(fill) => edit((l) => void (l.fill = fill))} colors={colors} onPickAsset={onPickAsset} />
+        <SelectField label={t('canvas.paper.outline')} value={layer.outline} onChange={(outline) => edit((l) => void (l.outline = outline))} options={PAPER_OUTLINES.map((o) => ({ value: o, label: t(`canvas.paper.outline.${o}`) }))} />
+        {layer.outline === 'rect' ? <NumberField label={t('canvas.radius')} value={layer.radius} min={0} max={200} onChange={(radius) => edit((l) => void (l.radius = radius))} /> : null}
+        <SelectField label={t('canvas.paper.edge')} value={layer.edge} onChange={(edge) => edit((l) => void (l.edge = edge))} options={PAPER_EDGES.map((e) => ({ value: e, label: t(`canvas.paper.edge.${e}`) }))} />
+        <SelectField
+          label={t('canvas.paper.elevation')}
+          value={String(layer.elevation) as '0' | '1' | '2' | '3'}
+          onChange={(v) => edit((l) => void (l.elevation = Number(v)))}
+          options={(['0', '1', '2', '3'] as const).map((v) => ({ value: v, label: t(`canvas.paper.elevation.${v}`) }))}
+        />
+        <p className="text-[11px] text-stone-500">{t('canvas.paper.hint')}</p>
+      </Group>
+      <Group title={t('canvas.paper.cuts')} open={!!win || !!lace}>
+        <SelectField
+          label={t('canvas.paper.window')}
+          value={win?.shape ?? 'none'}
+          onChange={(shape) => edit((l) => void (l.window = shape === 'none' ? undefined : { x: 20, y: 18, w: 60, h: 60, ...l.window, shape }))}
+          options={[{ value: 'none' as const, label: t('canvas.paper.none') }, ...PAPER_WINDOWS.map((w) => ({ value: w, label: t(`canvas.paper.outline.${w}`) }))]}
+        />
+        {win ? (
+          <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+            <NumberField compact label={t('canvas.x')} value={win.x} min={0} max={100} suffix="%" onChange={(x) => edit((l) => void (l.window = { ...l.window!, x }))} />
+            <NumberField compact label={t('canvas.y')} value={win.y} min={0} max={100} suffix="%" onChange={(y) => edit((l) => void (l.window = { ...l.window!, y }))} />
+            <NumberField compact label={t('canvas.w')} value={win.w} min={0} max={100} suffix="%" onChange={(w) => edit((l) => void (l.window = { ...l.window!, w }))} />
+            <NumberField compact label={t('canvas.h')} value={win.h} min={0} max={100} suffix="%" onChange={(h) => edit((l) => void (l.window = { ...l.window!, h }))} />
+          </div>
+        ) : null}
+        <SelectField
+          label={t('canvas.paper.lace')}
+          value={lace?.pattern ?? 'none'}
+          onChange={(pattern) => edit((l) => void (l.lace = pattern === 'none' ? undefined : { size: 22, rim: 16, ...l.lace, pattern }))}
+          options={[{ value: 'none' as const, label: t('canvas.paper.none') }, ...PAPER_LACES.map((p) => ({ value: p, label: t(`canvas.paper.lace.${p}`) }))]}
+        />
+        {lace ? (
+          <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+            <NumberField compact label={t('canvas.paper.laceSize')} value={lace.size} min={8} max={80} onChange={(size) => edit((l) => void (l.lace = { ...l.lace!, size }))} />
+            <NumberField compact label={t('canvas.paper.laceRim')} value={lace.rim} min={0} max={80} onChange={(rim) => edit((l) => void (l.lace = { ...l.lace!, rim }))} />
+          </div>
+        ) : null}
+      </Group>
+      <Group title={t('canvas.finish')} open={!!layer.gild || layer.emboss > 0 || layer.grain > 0 || layer.translucency > 0}>
+        <ColorField label={t('canvas.paper.gild')} value={layer.gild} onChange={(gild) => edit((l) => void (l.gild = gild))} colors={colors} allowNone />
+        <NumberField label={t('canvas.paper.emboss')} value={layer.emboss} min={0} max={80} onChange={(emboss) => edit((l) => void (l.emboss = emboss))} />
+        <NumberField label={t('canvas.paper.grain')} value={layer.grain} min={0} max={1} step={0.05} onChange={(grain) => edit((l) => void (l.grain = grain))} />
+        <NumberField label={t('canvas.paper.translucency')} value={layer.translucency} min={0} max={0.8} step={0.05} onChange={(translucency) => edit((l) => void (l.translucency = translucency))} />
+        {layer.translucency > 0 && (layer.outline !== 'rect' || (layer.edge !== 'straight' && layer.edge !== 'deckle')) ? <p className="text-[11px] text-stone-500">{t('canvas.paper.vellumHint')}</p> : null}
+      </Group>
+    </>
   );
 }
 

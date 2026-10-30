@@ -9,7 +9,7 @@ import { getSitePages } from '@/lib/server-api';
 import { getSiteConfig, whatsappChatUrl } from '@/lib/site-config';
 import { cn } from '@/lib/utils';
 import { WhatsAppMark } from '@/components/ui/whatsapp-mark';
-import { AccountLinks } from './account-links';
+import { AccountLinks, type AccountLabels } from './account-links';
 import { HeaderFrame } from './header-frame';
 import { Logo } from './logo';
 import { MarketingEffects } from './marketing-effects';
@@ -28,6 +28,15 @@ const NAV: Array<{ href: string; label: string; wide?: boolean }> = [
   { href: '/#features', label: t('nav.features') },
   { href: '/pricing', label: t('nav.pricing') },
 ];
+
+/** The header's account words, translated here so the catalogs never ship to the browser (`{name}` stays for the host's name). */
+const ACCOUNT_LABELS: AccountLabels = {
+  signIn: t('nav.signIn'),
+  getStarted: t('nav.getStarted'),
+  myEvents: t('nav.myEvents'),
+  account: t('nav.account', { name: '{name}' }),
+  signedInAs: t('nav.signedInAs', { name: '{name}' }),
+};
 
 /** The site-wide notice set in the admin console (Site settings > Branding). */
 function AnnouncementBar({ announcement }: { announcement: PublicSiteConfig['site']['announcement'] }) {
@@ -83,7 +92,7 @@ export async function SiteHeader({ tone = 'light' }: { tone?: 'dark' | 'light' }
             ))}
           </nav>
           <div className="hidden md:block">
-            <AccountLinks variant="desktop" />
+            <AccountLinks variant="desktop" labels={ACCOUNT_LABELS} />
           </div>
           <details className="group relative md:hidden">
             <summary className="btn-3d btn-3d-light size-11 cursor-pointer list-none rounded-full [&::-webkit-details-marker]:hidden">
@@ -98,7 +107,7 @@ export async function SiteHeader({ tone = 'light' }: { tone?: 'dark' | 'light' }
                 </Link>
               ))}
               <div className="my-2 gold-rule" />
-              <AccountLinks variant="mobile" />
+              <AccountLinks variant="mobile" labels={ACCOUNT_LABELS} />
             </div>
           </details>
         </div>
@@ -117,9 +126,10 @@ function FooterColumn({ title, children }: { title: string; children: ReactNode 
   );
 }
 
+// Not prefetched: the footer's pages are rarely next, and prefetching them on every visit cost the server a render each.
 const FooterLink = ({ href, children }: { href: string; children: ReactNode }) => (
   <li>
-    <Link href={href} className="link-grow transition-colors duration-300 hover:text-ivory">
+    <Link href={href} prefetch={false} className="link-grow transition-colors duration-300 hover:text-ivory">
       {children}
     </Link>
   </li>

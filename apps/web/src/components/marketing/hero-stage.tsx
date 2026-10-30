@@ -2,19 +2,24 @@
 
 import { CalendarHeart, CheckCircle2, Eye } from 'lucide-react';
 import dynamic from 'next/dynamic';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { TemplateDefinition } from '@bulava/template-schema';
-import gsap from 'gsap';
-import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { useGSAP } from '@gsap/react';
-
-gsap.registerPlugin(ScrollTrigger);
 
 /** Only for a template without a pre-rendered preview: the template engine loads with it. */
 const LiveScreen = dynamic(() => import('./live-template').then((m) => m.LiveScreen));
 
-/** Inner width of the hero phone's screen (the 284 px frame minus its 7 px borders). */
+/** Inner size of the hero phone's screen (the 284 × 580 frame minus its 7 px borders). */
 const SCREEN_WIDTH = 270;
+const SCREEN_HEIGHT = 566;
+/** How fast the invitation scrolls by, in CSS pixels a second; the reel's share of the loop is in globals.css. */
+const REEL_SPEED = 36;
+const REEL_SHARE = 0.82;
+
+/** The reel's loop, from the invitation's height in the phone: none when it fits the screen (or is not drawn yet). */
+function reelDuration(height: number): string | null {
+  const travel = height - SCREEN_HEIGHT;
+  return travel > 0 ? `${(travel / REEL_SPEED / REEL_SHARE).toFixed(1)}s` : null;
+}
 
 export interface HeroChips {
   opened: string;
@@ -22,11 +27,11 @@ export interface HeroChips {
   event: string;
 }
 
-/** A glass notification floating at its own depth; it pops in, then bobs gently. */
+/** A glass notification floating at its own depth; it pops in, bobs gently and rises as the hero scrolls away. */
 function Chip({ icon, text, className, depth, delay }: { icon: ReactNode; text: string; className: string; depth: number; delay: number }) {
   return (
     <div className={`absolute z-20 hidden sm:block ${className}`} style={{ transform: `translateZ(${depth}px)` }} aria-hidden="true">
-      <div data-chip data-depth={depth}>
+      <div className="hero-chip" data-depth={depth}>
         <div className="animate-pop-in" style={{ animationDelay: `${delay}s` }}>
           <div
             className="clay flex animate-float-slow items-center gap-3 rounded-2xl py-2.5 pr-4 pl-2.5 text-[13px] font-medium whitespace-nowrap text-ink"
@@ -43,13 +48,15 @@ function Chip({ icon, text, className, depth, delay }: { icon: ReactNode; text: 
 
 /**
  * The homepage's 3D stage: a phone playing a real invitation (a pre-rendered
- * long preview, or the live template when there is none; it scrolls itself
- * and pauses while the visitor looks), two more designs fanned out
- * behind it, and glass "what happens next" chips floating at different depths.
- * The rig leans toward the pointer and drifts on scroll. It is lit by a soft
- * radial glow and a floor shadow rather than a panel, so it has no edges. The
- * entrance is pure CSS (it plays from the first paint, before hydration); all
- * motion stops for reduced-motion visitors.
+ * long preview, or the live template when there is none), two more designs
+ * fanned out behind it, and glass "what happens next" chips floating at
+ * different depths. The invitation scrolls by itself as a CSS animation the
+ * compositor runs (it rests under a mouse pointer and while off screen); the
+ * phone is a picture, not a scroll area, so a finger on it scrolls the page.
+ * The rig leans toward a mouse pointer and drifts as the hero scrolls away (a
+ * CSS scroll timeline). It is lit by a soft radial glow and a floor shadow
+ * rather than a panel, so it has no edges. The entrance is pure CSS (it plays
+ * from the first paint, before hydration); all motion stops for reduced-motion visitors.
  */
 export function HeroStage({
   name,
@@ -70,21 +77,12 @@ export function HeroStage({
   chips: HeroChips;
   liveLabel: string;
 }) {
-  const stage = useRef<HTMLDivElement>(null);
   const rig = useRef<HTMLDivElement>(null);
-  const screen = useRef<HTMLDivElement>(null);
-
-  // Drift as the hero scrolls away: the rig tips back, the chips rise at their own speeds.
-  useGSAP(
-    () => {
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const q = gsap.utils.selector(stage);
-      const drift = gsap.timeline({ scrollTrigger: { trigger: stage.current, start: 'top top', end: 'bottom top', scrub: 0.8 } });
-      drift.to(q('[data-rig-scroll]'), { y: -60, rotateX: 8, ease: 'none' }, 0);
-      for (const chip of q('[data-chip]')) drift.to(chip, { y: -Number((chip as HTMLElement).dataset.depth ?? 100) * 0.7, ease: 'none' }, 0);
-    },
-    { scope: stage },
-  );
+  const reel = useRef<HTMLDivElement>(null);
+  const imageHeight = image ? Math.round((image.height * SCREEN_WIDTH) / image.width) : 0;
+  // A live invitation's length is known once it is drawn.
+  const [liveHeight, setLiveHeight] = useState(0);
+  const duration = reelDuration(image ? imageHeight : liveHeight);
 
   // Lean toward the pointer: CSS variables on the rig, no React render per move.
   useEffect(() => {
@@ -108,53 +106,23 @@ export function HeroStage({
     };
   }, []);
 
-  // Slow auto-scroll through the invitation, pausing at the end; paused while the visitor interacts.
   useEffect(() => {
-    const el = screen.current;
-    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let frame = 0;
-    let hold = 120;
-    let paused = false;
-    const pause = () => (paused = true);
-    const resume = () => (paused = false);
-    const tick = () => {
-      if (!paused && !document.hidden) {
-        if (hold > 0) hold--;
-        else if (el.scrollTop + el.clientHeight >= el.scrollHeight - 2) {
-          hold = 150;
-          el.scrollTo({ top: 0, behavior: 'smooth' });
-        } else el.scrollTop += 0.6;
-      }
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    el.addEventListener('pointerenter', pause);
-    el.addEventListener('pointerleave', resume);
-    el.addEventListener('focusin', pause);
-    el.addEventListener('focusout', resume);
-    el.addEventListener('touchstart', pause, { passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      el.removeEventListener('pointerenter', pause);
-      el.removeEventListener('pointerleave', resume);
-      el.removeEventListener('focusin', pause);
-      el.removeEventListener('focusout', resume);
-      el.removeEventListener('touchstart', pause);
-    };
-  }, []);
+    const el = reel.current;
+    if (image || !el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => setLiveHeight(el.offsetHeight));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [image]);
 
   return (
     // --s scales the 620×660 rig to the column: phones get the whole stage, never a cropped box.
-    <div
-      ref={stage}
-      className="relative mx-auto h-[calc(660px*var(--s))] w-full max-w-[620px] [--s:0.6] min-[420px]:[--s:0.66] sm:[--s:0.84] lg:[--s:0.74] xl:[--s:0.92] 2xl:[--s:1]"
-    >
+    <div className="hero-stage relative mx-auto h-[calc(660px*var(--s))] w-full max-w-[620px] [--s:0.6] min-[420px]:[--s:0.66] sm:[--s:0.84] lg:[--s:0.74] xl:[--s:0.92] 2xl:[--s:1]">
       {/* Light, not a box: a warm glow behind the phones and their shadow on the floor. */}
       <div aria-hidden="true" className="pointer-events-none absolute top-[46%] left-1/2 aspect-square w-[118%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.85),rgba(233,200,127,0.32)_45%,transparent_72%)]" />
       <div aria-hidden="true" className="pointer-events-none absolute bottom-[2%] left-1/2 h-10 w-[58%] -translate-x-1/2 rounded-[50%] bg-[rgba(70,40,26,0.45)] blur-2xl" />
 
       <div className="absolute top-0 left-1/2 h-[660px] w-[620px] origin-top -translate-x-1/2 scale-[var(--s)] [perspective:1800px]">
-        <div data-rig-scroll className="h-full w-full [transform-style:preserve-3d]">
+        <div className="hero-rig-scroll h-full w-full [transform-style:preserve-3d]">
           <div
             ref={rig}
             className="relative h-full w-full transition-transform duration-700 ease-out [transform-style:preserve-3d]"
@@ -187,28 +155,18 @@ export function HeroStage({
                 </div>
                 <div className="phone-frame shadow-[0_60px_90px_-34px_rgba(70,40,26,0.6),0_20px_40px_-20px_rgba(70,40,26,0.35)]" style={{ width: 284, height: 580 }}>
                   <div className="pointer-events-none absolute inset-0 z-20 bg-gradient-to-br from-white/15 via-transparent to-transparent" aria-hidden="true" />
-                  <div
-                    ref={screen}
-                    data-lenis-prevent
-                    className="relative h-full w-full overflow-y-auto overscroll-contain bg-white [scrollbar-width:none]"
-                    // A scrollable area keyboard users can focus. ARIA allows a label on a group, not on a plain
-                    // div; a group (not a region landmark) so its name cannot clash with the page's sections.
-                    role="group"
-                    tabIndex={0}
-                    aria-label={`${liveLabel}: ${name}`}
-                  >
-                    {image ? (
-                      <img
-                        src={image.src}
-                        alt=""
-                        width={SCREEN_WIDTH}
-                        height={Math.round((image.height * SCREEN_WIDTH) / image.width)}
-                        decoding="async"
-                        className="block h-auto w-full"
-                      />
-                    ) : definition ? (
-                      <LiveScreen definition={definition} eventType={eventType} />
-                    ) : null}
+                  {/* A picture of the invitation scrolling by, not a scroll area: swipes over it move the page.
+                      Inert, so a live invitation's links (clipped by the screen) never take keyboard focus;
+                      the hero's "Live demo" button opens the real one. */}
+                  <div data-hero-screen role="img" aria-label={`${liveLabel}: ${name}`} className="hero-screen relative h-full w-full overflow-hidden bg-white">
+                    <div ref={reel} inert data-ambient className={duration ? 'hero-reel' : undefined} style={duration ? { animationDuration: duration } : undefined}>
+                      {image ? (
+                        // Below the fold on phones: it waits for the layout; wide screens preload it (app/page.tsx).
+                        <img src={image.src} alt="" width={SCREEN_WIDTH} height={imageHeight} loading="lazy" decoding="async" className="block h-auto w-full" />
+                      ) : definition ? (
+                        <LiveScreen definition={definition} eventType={eventType} />
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               </div>

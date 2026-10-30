@@ -397,7 +397,8 @@ export interface TemplateSummaryLite {
   eventTypes: string[];
   outputs: Array<'WEBSITE' | 'VIDEO' | 'DIGITAL_CARD'>;
   /** What a card shows without the definition: the theme's colours, the hero section's variant, and the design's look (shared by one design's versions for other occasions). */
-  preview?: { colors: import('@bulava/template-schema').ThemeColors | null; heroVariant: string | null; heroSection?: string | null; look?: string | null };
+  /** `card`: the template makes a digital card (a canvas opening, or a card it draws itself: the Signature 3D venue cards). */
+  preview?: { colors: import('@bulava/template-schema').ThemeColors | null; heroVariant: string | null; heroSection?: string | null; look?: string | null; card?: boolean };
   definition?: import('@bulava/template-schema').TemplateDefinition;
 }
 

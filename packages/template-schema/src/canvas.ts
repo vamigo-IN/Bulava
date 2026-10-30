@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { ConditionSchema, EFFECTS, FONT_FAMILIES, ORNAMENTS, PATTERNS, SCENE_NAMES, ValueSchema } from './base';
+import { ConditionSchema, EFFECTS, FONT_FAMILIES, ORNAMENTS, PATTERNS, SCENE_NAMES, STAGE_META, STAGE_NAMES, ValueSchema, type StageNameValue } from './base';
+import { mixHex } from './contrast';
 
 /**
  * Canvas sections: free-form artboards designed by hand in the Studio's Canvas
@@ -107,6 +108,13 @@ const base = {
 
 export const TEXT_SHADOWS = ['none', 'soft', 'glow', 'hard'] as const;
 export const TEXT_TRANSFORMS = ['none', 'upper', 'lower', 'capitalize'] as const;
+/**
+ * Print finishes, drawn as shadows that follow the stock under them (canvas/colors.ts): letterpress (ink pressed
+ * into the paper: a light lip below, a dark edge above), blind emboss and deboss (the stock itself raised or pressed,
+ * no ink) and raised thermography. Blind finishes are decoration: never on a card's details, and never `contrast`.
+ */
+export const TEXT_PRESS = ['none', 'letterpress', 'emboss', 'deboss', 'raised'] as const;
+export const ORNAMENT_PRESS = ['none', 'letterpress', 'emboss', 'deboss'] as const;
 
 export const TextStyleSchema = z.object({
   /** A theme role (follows the host's font pairing) or a fixed family. */
@@ -130,6 +138,9 @@ export const TextStyleSchema = z.object({
   contrast: z.boolean().default(true),
   /** Metallic foil made from the colour (gold from a gold, silver from a grey…), like a foil-stamped card. */
   foil: z.boolean().default(false),
+  /** A narrow band of light across foil (still in exports; the `shimmer` motion moves it on live pages). */
+  sheen: z.boolean().default(false),
+  press: z.enum(TEXT_PRESS).default('none'),
 });
 
 export const TextLayerSchema = z.object({
@@ -312,6 +323,28 @@ export const ILLUSTRATIONS = [
   'peonyCorner',
   'roseVine',
   'domedHall',
+  // Paper stationery (the Kaagaz collection, docs/cards.md): watercolour sprays and washes (illustrations-watercolor.tsx),
+  // and press, haberdashery and regional pieces (illustrations-press.tsx).
+  'wcEucalyptus',
+  'wcLilySpray',
+  'wcRoseSpray',
+  'wcMarigoldSpray',
+  'wcPoinsettia',
+  'wcWash',
+  'gulalSplash',
+  'tassel',
+  'scrollRods',
+  'palmLeaf',
+  'envelopeBack',
+  'envelopeFront',
+  'mirrorBorder',
+  'gotaBorder',
+  'bangles',
+  'jodaMaach',
+  'patang',
+  'doveOlive',
+  'baptismShell',
+  'mehendiLace',
 ] as const;
 export type IllustrationName = (typeof ILLUSTRATIONS)[number];
 
@@ -386,7 +419,10 @@ export const OrnamentLayerSchema = z.object({
   flipY: z.boolean().default(false),
   /** Metallic foil made from the colour, on line ornaments and the metal of illustrations. */
   foil: z.boolean().default(false),
+  /** A narrow band of light across the foil. */
+  sheen: z.boolean().default(false),
   shadow: z.enum(ORNAMENT_SHADOWS).default('none'),
+  press: z.enum(ORNAMENT_PRESS).default('none'),
 });
 
 /** Scenes a canvas can place (the noir scene needs the hero's monogram and photo, so it stays a hero backdrop). */
@@ -490,7 +526,66 @@ export const SectionLayerSchema = z.object({
   hideText: z.boolean().default(true),
 });
 
-export const LayerSchema = z.discriminatedUnion('kind', [TextLayerSchema, ImageLayerSchema, ShapeLayerSchema, OrnamentLayerSchema, IconLayerSchema, WidgetLayerSchema, SceneLayerSchema, SectionLayerSchema]);
+/** Where a card's stage backdrop stands: the set's rest pose, a step in, or a step back (posesOf). */
+export const STAGE_LAYER_POSES = ['rest', 'close', 'far'] as const;
+
+/**
+ * A Signature 3D set behind a card's words (docs/cards.md): the template's own stage drawn still at a pose, with its
+ * words veil. Cards only: a card board of a stage template (`definition.card`) or a card design made from one, never a
+ * website or film board or a host's canvas. One per board, filling it, opaque and still, under a board without texture.
+ */
+export const StageLayerSchema = z.object({
+  ...base,
+  kind: z.literal('stage'),
+  stage: z.enum(STAGE_NAMES),
+  pose: z.enum(STAGE_LAYER_POSES).default('rest'),
+  /** The set's words veil (stageVeil): the top darkened on a dark stage, lightened on a light one. */
+  veil: z.boolean().default(true),
+});
+
+/** A paper sheet's shape: a card, die-cut arches and doors, a round card, or a paper-cut silhouette along its top. */
+export const PAPER_OUTLINES = ['rect', 'arch', 'cusped', 'mehrab', 'lancet', 'gopuram', 'door', 'circle', 'oval', 'scallopArch', 'hills', 'clouds', 'waves'] as const;
+/** How the sheet's edge is cut: clean, deckled (handmade), torn, scalloped or pinked. */
+export const PAPER_EDGES = ['straight', 'deckle', 'torn', 'scallop', 'pinked'] as const;
+/** A window cut through the sheet. */
+export const PAPER_WINDOWS = ['arch', 'cusped', 'mehrab', 'lancet', 'gopuram', 'door', 'circle', 'oval', 'scallopArch', 'rect'] as const;
+/** Laser-cut lace patterns (one tile each). */
+export const PAPER_LACES = ['girih', 'jaali', 'lace', 'mandala', 'phulkari', 'kolam', 'paisley', 'stars'] as const;
+
+const share = z.number().min(0).max(100);
+
+/**
+ * A sheet of paper (docs/cards.md): layered stock, die-cut outlines and windows, deckled, torn, scalloped or pinked
+ * edges, laser-cut lace, vellum, gilded edges, a blind-embossed border and the fibres of handmade paper, lifted off
+ * the board by its elevation. Drawn by the engine (canvas/paper.tsx) in the layer's own design units, so a deckle is
+ * never stretched. Cards and websites alike.
+ */
+export const PaperLayerSchema = z.object({
+  ...base,
+  kind: z.literal('paper'),
+  /** The stock: a colour, a gradient, a pattern (a liner) or a licensed image. */
+  fill: FillSchema.default({ type: 'color', color: 'surface' }),
+  outline: z.enum(PAPER_OUTLINES).default('rect'),
+  edge: z.enum(PAPER_EDGES).default('straight'),
+  /** Corner radius of a rectangular sheet, in design units. */
+  radius: z.number().min(0).max(200).default(0),
+  /** A window cut through the sheet, in % of the sheet: what is below shows through. */
+  window: z.object({ shape: z.enum(PAPER_WINDOWS), x: share, y: share, w: share, h: share }).optional(),
+  /** Laser-cut lace over the sheet, kept clear of a rim (design units) along the outline and the window. */
+  lace: z.object({ pattern: z.enum(PAPER_LACES), size: z.number().min(8).max(80).default(22), rim: z.number().min(0).max(80).default(16) }).optional(),
+  /** 0 printed flat, 1 a card, 2 an insert or pocket, 3 a raised layer. */
+  elevation: z.number().int().min(0).max(3).default(1),
+  /** Vellum: see-through stock that frosts what is below (0 opaque). */
+  translucency: z.number().min(0).max(0.8).default(0),
+  /** A gilded edge in this colour along the outline and the window. */
+  gild: ColorRefSchema.optional(),
+  /** A blind-embossed border this far in from the edge (design units; 0 none). */
+  emboss: z.number().min(0).max(80).default(0),
+  /** Fibres of handmade paper, 0–1. */
+  grain: z.number().min(0).max(1).default(0),
+});
+
+export const LayerSchema = z.discriminatedUnion('kind', [TextLayerSchema, ImageLayerSchema, ShapeLayerSchema, OrnamentLayerSchema, IconLayerSchema, WidgetLayerSchema, SceneLayerSchema, SectionLayerSchema, StageLayerSchema, PaperLayerSchema]);
 export type Layer = z.infer<typeof LayerSchema>;
 export type LayerInput = z.input<typeof LayerSchema>;
 export type TextLayer = z.infer<typeof TextLayerSchema>;
@@ -501,6 +596,8 @@ export type IconLayer = z.infer<typeof IconLayerSchema>;
 export type WidgetLayer = z.infer<typeof WidgetLayerSchema>;
 export type SceneLayer = z.infer<typeof SceneLayerSchema>;
 export type SectionLayer = z.infer<typeof SectionLayerSchema>;
+export type StageLayer = z.infer<typeof StageLayerSchema>;
+export type PaperLayer = z.infer<typeof PaperLayerSchema>;
 export type LayerKind = Layer['kind'];
 
 // ─────────────────────────── Artboards ───────────────────────────
@@ -546,7 +643,7 @@ export function artboardAssetIds(board: Artboard): string[] {
   if (board.background.type === 'image') ids.push(board.background.assetId);
   for (const layer of board.layers) {
     if (layer.kind === 'image' && layer.source.type === 'asset') ids.push(layer.source.assetId);
-    if (layer.kind === 'shape' && layer.fill.type === 'image') ids.push(layer.fill.assetId);
+    if ((layer.kind === 'shape' || layer.kind === 'paper') && layer.fill.type === 'image') ids.push(layer.fill.assetId);
   }
   return ids;
 }
@@ -587,6 +684,20 @@ export function fillSolidColors(fill: Fill, colors: PaletteColors): string[] | n
   }
 }
 
+/** The colour of a stage's words veil (the engine's stageVeil): the primary in deep shade on a dark stage, the page's paper on a light one. */
+export function stageVeilColor(stage: StageNameValue, colors: Pick<PaletteColors, 'primary' | 'background'>): string {
+  return STAGE_META[stage].dark ? mixHex(colors.primary, '#000000', 0.55) : colors.background;
+}
+
+/** Whether a frame lies inside a paper layer's window (the window is in % of the sheet). */
+function inWindow(paper: Pick<PaperLayer, 'frame' | 'window'>, f: Frame): boolean {
+  const w = paper.window;
+  if (!w) return false;
+  const x = paper.frame.x + (paper.frame.w * w.x) / 100;
+  const y = paper.frame.y + (paper.frame.h * w.y) / 100;
+  return f.x >= x - 2 && f.y >= y - 2 && f.x + f.w <= x + (paper.frame.w * w.w) / 100 + 2 && f.y + f.h <= y + (paper.frame.h * w.h) / 100 + 2;
+}
+
 const covers = (a: Frame, b: Frame, tolerance = 2) => a.x - tolerance <= b.x && a.y - tolerance <= b.y && a.x + a.w + tolerance >= b.x + b.w && a.y + a.h + tolerance >= b.y + b.h;
 
 /**
@@ -605,6 +716,17 @@ export function layerBackdrop(board: Pick<Artboard, 'background' | 'layers'>, in
     // A template section drawn behind (ADR-065): its words were measured against the artboard's fill.
     if (below.kind === 'section') continue;
     if (below.kind === 'image' || below.kind === 'scene') return null;
+    // A card's stage backdrop: its words sit under the veil, judged against the veil's colour (the browser check measures the pixels).
+    if (below.kind === 'stage') return below.veil ? [stageVeilColor(below.stage, colors)] : null;
+    // A sheet of paper: its stock, unless the words sit in its window (the layer below shows there); vellum past 0.35 is unknown.
+    if (below.kind === 'paper') {
+      if (below.window && inWindow(below, target.frame)) continue;
+      if (below.translucency > 0.35 || below.fill.type === 'image') return null;
+      if (below.fill.type === 'none') continue;
+      const solid = fillSolidColors(below.fill, colors);
+      if (solid) return solid;
+      continue;
+    }
     if (below.kind === 'shape' && below.shape !== 'line' && below.opacity >= 0.85) {
       if (below.fill.type === 'none') continue;
       if (below.fill.type === 'image') return null;

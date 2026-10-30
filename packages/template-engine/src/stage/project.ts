@@ -1,8 +1,8 @@
 import { STAGE_META } from '@bulava/template-schema';
 import { posesOf, poseTransform } from './camera';
-import { propTransform } from './planes';
-import type { CameraPose, LightPiece, Piece, StageName, StageSet, Vec3 } from './types';
-import { clamp, HORIZON_Y, NEAR_FADE, perspectiveOf, u } from './units';
+import { lightTransform, propTransform } from './planes';
+import type { CameraPose, LightPiece, Piece, PlanePiece, StageName, StageSet, Vec3 } from './types';
+import { clamp, HORIZON_Y, NEAR_FADE, perspectiveOf } from './units';
 
 /**
  * The CSS pipeline mirrored in numbers (final.md §2.7): the same transform
@@ -213,12 +213,33 @@ export function lightBox(piece: Pick<LightPiece, 'r' | 'bloom'>): { R: number; s
   return { R, size: 2 * R };
 }
 
+/**
+ * Raster caps (ADR-082): how many times smaller than its drawing the web rasters a piece. The compositor rasters a 3D
+ * layer at its own size, so a piece drawn into a box k times smaller and scaled back up by k in its placement costs k²
+ * fewer pixels of GPU memory; over the budget a phone gives a page, tiles are dropped and the set blinks.
+ *  - A light sprite is a soft gradient that looks the same from a raster about 300 units across, whatever its size:
+ *    capped on every screen.
+ *  - Floors, walls, ceilings, backdrops and the sky are soft, hazed and mostly far, and held 70–90% of a hero's tile
+ *    memory on a phone: capped on touch screens only (StageView's `data-cap`, StageStyles), where that memory is
+ *    small; desktops keep them sharp.
+ *  - Props and an opening's covers are never capped.
+ */
+export function lightCap(piece: Pick<LightPiece, 'r' | 'bloom'>): number {
+  return Math.max(3, Math.round((lightBox(piece).size / 300) * 4) / 4);
+}
+
+/** A plane's raster cap on a touch screen (see lightCap): the sky 1.5, a far backdrop or any far plane 3, else 2. */
+export function planeCap(piece: PlanePiece): 1.5 | 2 | 3 {
+  const { kind, geometry } = piece.plane;
+  if (kind === 'sky') return 1.5;
+  return geometry.dNear >= (kind === 'back' ? 1500 : 700) ? 3 : 2;
+}
+
 /** A piece's placement transform, exactly as StageView writes it on the piece element (transform-origin 0 0). */
 export function placementOf(piece: Piece): string {
   if (piece.kind === 'plane') return piece.plane.transform;
   if (piece.kind === 'prop') return propTransform(piece);
-  const { R } = lightBox(piece);
-  return `translate3d(${u(piece.at.x - R)}, ${u(piece.at.y - R)}, ${u(piece.at.z)})`;
+  return lightTransform(piece);
 }
 
 /** A piece's own matrix: its placement transform (transform-origin 0 0), exactly as StageView writes it. */

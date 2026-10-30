@@ -6,7 +6,9 @@ import {
   layerBackdrop,
   resolveBinding,
   resolveValue,
+  showsOn,
   type Artboard,
+  type FontFamily,
   type Fonts,
   type IconLayer,
   type IllustrationName,
@@ -22,17 +24,19 @@ import {
   type WidgetLayer,
 } from '@bulava/template-schema';
 import { Illustration } from '../art/illustrations';
-import { foilCss, hex, metalStops, useSafeId } from '../art/kit';
+import { foilCss, hex, metalStops, SHEEN_CSS, sheenStops, useSafeId } from '../art/kit';
 import { Diya, Kalash, MarigoldStrand, r2, Toran } from '../art/motifs';
 import { artworkAssetUrl, sceneArt } from '../art/scenes';
 import { ArchFrame, Ornament, TempleBorder, type OrnamentName } from '../ornaments';
 import { Crescent, CrestFrame, GateLeaf, GothicArch, Lantern, PeacockFeather, RoseWindow, SeaWaves } from '../ornaments-signature';
 import { SectionLayerStyles } from '../styles';
 import type { RenderMode, RenderSlots } from '../types';
-import { fillBackdrop, fillStyle, fontFamilyFor, resolveColor, solidHex, textInk, textureStyle } from './colors';
+import { fillBackdrop, fillStyle, fontFamilyFor, pressStyle, resolveColor, solidHex, textInk, textureStyle } from './colors';
 import { FitText } from './fit-text';
 import { Icon } from './icons';
 import { calendarUrl } from './links';
+import { PaperView } from './paper';
+import { StageLayerView } from './stage-layer';
 import { CanvasCountdown } from './widgets';
 
 /** The editor renders artboards too, with handles over them. */
@@ -42,7 +46,7 @@ export interface CanvasArtboardProps {
   board: Artboard;
   ctx: RenderContext;
   colors: ThemeColors;
-  /** Accepted for symmetry with the renderer; roles resolve through the theme's CSS variables. */
+  /** The pairing the theme's CSS variables set (roles resolve through them); static renders estimate long words in its families. */
   fonts?: Fonts;
   t: Translator;
   language: string;
@@ -62,6 +66,8 @@ export interface CanvasArtboardProps {
   layerStyle?: (layer: Layer, index: number) => CSSProperties | undefined;
   /** Draws one of the template's sections for a section layer (a website's redrawn section, ADR-065). */
   drawSection?: (sectionId: string) => ReactNode;
+  /** What the board is drawn as: a website's (and a film's) leaves out card-only layers, a card's the website's (`visibleWhen.surfaces`). */
+  surface?: 'website' | 'card';
   className?: string;
   style?: CSSProperties;
 }
@@ -91,7 +97,7 @@ const pct = (n: number, of: number) => `${((n / of) * 100).toFixed(4)}%`;
  * every layer placed by percentage and sized in `cqw` (container width units),
  * so the whole composition scales with the viewer's screen without any script.
  */
-export function CanvasArtboard({ board, ctx, colors, t, language, timeZone, mode, slots, rsvpTargetId, omit, overlay, layerStyle, drawSection, className, style }: CanvasArtboardProps) {
+export function CanvasArtboard({ board, ctx, colors, fonts, t, language, timeZone, mode, slots, rsvpTargetId, omit, overlay, layerStyle, drawSection, surface = 'website', className, style }: CanvasArtboardProps) {
   const W = board.width;
   const H = board.height;
   /** Design units → container width units. */
@@ -107,13 +113,14 @@ export function CanvasArtboard({ board, ctx, colors, t, language, timeZone, mode
     >
       {board.layers.map((layer, index) => {
         if (layer.hidden || omit?.has(layer.id)) return null;
+        if (!showsOn(layer.visibleWhen, surface)) return null;
         if (layer.visibleWhen) {
           if (layer.visibleWhen.eventTypes && !layer.visibleWhen.eventTypes.includes(ctx.event.typeKey)) return null;
           if (layer.visibleWhen.exists && isEmpty(resolveBinding(layer.visibleWhen.exists, ctx))) return null;
         }
-        // Text is checked against what is actually behind it (a card, a pill), not only the artboard.
-        const behind = layer.kind === 'text' || layer.kind === 'widget' ? layerBackdrop(board, index, colors) : backdrop;
-        const content = renderLayer(layer, { ctx, colors, t, u, W, H, backdrop: behind, opts, mode, slots, rsvpTargetId, drawSection });
+        // Text is checked against what is actually behind it (a card, a pill, a sheet of paper), not only the artboard; a finish follows the same stock.
+        const behind = layer.kind === 'text' || layer.kind === 'widget' || (layer.kind === 'ornament' && layer.press !== 'none') ? layerBackdrop(board, index, colors) : backdrop;
+        const content = renderLayer(layer, { ctx, colors, fonts, t, u, W, H, backdrop: behind, opts, mode, slots, rsvpTargetId, drawSection });
         if (content === null) return null;
         const f = layer.frame;
         const entrance = live && layer.animation.entrance !== 'none' ? ENTRANCE_CLASS[layer.animation.entrance] : undefined;
@@ -155,7 +162,7 @@ export function CanvasArtboard({ board, ctx, colors, t, language, timeZone, mode
 interface LayerEnv {
   ctx: RenderContext;
   colors: ThemeColors;
-  /** Accepted for symmetry with the renderer; roles resolve through the theme's CSS variables. */
+  /** The pairing the theme's CSS variables set: static renders estimate long words in its families. */
   fonts?: Fonts;
   t: Translator;
   u: (n: number) => string;
@@ -187,9 +194,27 @@ function renderLayer(layer: Layer, env: LayerEnv): ReactNode | null {
       return <SceneView layer={layer} env={env} />;
     case 'section':
       return <SectionLayerView layer={layer} env={env} />;
+    case 'stage':
+      return <StageLayerView layer={layer} colors={env.colors} monogram={stageMonogram(env.ctx)} />;
+    case 'paper':
+      return <PaperView layer={layer} colors={env.colors} ctx={env.ctx} u={env.u} />;
     default:
       return null;
   }
+}
+
+/** The monogram a card's stage prints where its set shows one (as the stage hero's covers do: the couple's initials). */
+function stageMonogram(ctx: RenderContext): string {
+  const one = ctx.couple?.partnerOne.trim()[0];
+  const two = ctx.couple?.partnerTwo.trim()[0];
+  if (one && two) return `${one} & ${two}`.toUpperCase();
+  const name = (ctx.honoree?.name ?? ctx.event.title).trim();
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0] ?? '')
+    .join('')
+    .toUpperCase();
 }
 
 // ─────────────────────────── Text ───────────────────────────
@@ -210,18 +235,102 @@ function textShadow(kind: TextLayer['style']['shadow'], size: string, accent: st
 const TRANSFORM: Record<string, CSSProperties['textTransform']> = { none: 'none', upper: 'uppercase', lower: 'lowercase', capitalize: 'capitalize' };
 
 /**
+ * How wide a long word sets in each family the catalog offers, for static
+ * renders: em per letter as wordUnits counts them, in a name (a capital, then
+ * small letters) and in capitals, regular and bold (600 and heavier). Measured
+ * in Chrome on every name the sample people use (template-schema's
+ * sample-presets.ts) and the event titles the sample events use, as written and
+ * in capitals: no word of seven letters or more sets more than 6% wider than
+ * this. A family missing here counts its role's average.
+ */
+const LETTER_EM: Partial<Record<FontFamily, readonly [name: number, nameBold: number, capitals: number, capitalsBold: number]>> = {
+  'Playfair Display': [0.549, 0.573, 0.668, 0.721],
+  'Cormorant Garamond': [0.485, 0.492, 0.686, 0.696],
+  'Great Vibes': [0.45, 0.45, 1.095, 1.095],
+  Poppins: [0.609, 0.642, 0.682, 0.74],
+  'Noto Sans': [0.568, 0.618, 0.682, 0.723],
+  'Noto Serif': [0.586, 0.643, 0.713, 0.77],
+  'Noto Sans Devanagari': [0.568, 0.617, 0.682, 0.723],
+  'Noto Serif Devanagari': [0.586, 0.643, 0.713, 0.771],
+  'Tiro Devanagari Hindi': [0.554, 0.554, 0.734, 0.734],
+  Cinzel: [0.712, 0.735, 0.724, 0.784],
+  'Pinyon Script': [0.459, 0.459, 0.799, 0.799],
+  Parisienne: [0.492, 0.492, 1.074, 1.074],
+  'Alex Brush': [0.476, 0.476, 0.947, 0.947],
+  Marcellus: [0.553, 0.553, 0.691, 0.691],
+  Montserrat: [0.612, 0.642, 0.763, 0.79],
+  Italiana: [0.501, 0.501, 0.603, 0.603],
+  'Yeseva One': [0.614, 0.614, 0.712, 0.712],
+  'Rozha One': [0.573, 0.573, 0.633, 0.633],
+  'Yatra One': [0.586, 0.586, 0.72, 0.72],
+  'Baloo 2': [0.519, 0.554, 0.619, 0.642],
+  Pacifico: [0.533, 0.533, 0.854, 0.854],
+  Lora: [0.563, 0.581, 0.697, 0.721],
+  'Imperial Script': [0.411, 0.411, 0.924, 0.924],
+  'Beau Rivage': [0.395, 0.395, 1.02, 1.02],
+  Ovo: [0.534, 0.534, 0.705, 0.705],
+  Fraunces: [0.579, 0.632, 0.741, 0.794],
+  Amiri: [0.488, 0.528, 0.659, 0.675],
+};
+
+const ON_A_LETTER = /\p{Mn}/u;
+
+/** A word written in capitals only (a name in capitals sets wider than as a name). */
+const inCapitals = (word: string) => word === word.toUpperCase() && word !== word.toLowerCase();
+
+/**
+ * A word's width in letters. In a name: i, j, l, f, r and t count 0.68, m and
+ * w 1.6, and a capital 0.35 more. In capitals: I and J count 0.6, M and W 1.35.
+ * Marks that sit on a letter count nothing.
+ */
+function wordUnits(word: string, capitals: boolean): number {
+  let units = 0;
+  for (const ch of word) {
+    if (ON_A_LETTER.test(ch)) continue;
+    if (capitals) units += /[MW]/.test(ch) ? 1.35 : /[IJ]/.test(ch) ? 0.6 : 1;
+    else units += (/[mwMW]/.test(ch) ? 1.6 : /[ijlftrI]/.test(ch) ? 0.68 : 1) + (ch !== ch.toLowerCase() ? 0.35 : 0);
+  }
+  return units;
+}
+
+/** The family a text sets in: its role's in the pairing (as the theme's CSS variables resolve it), or the fixed family it names. */
+function familyOf(font: TextLayer['style']['font'], fonts: Fonts | undefined): FontFamily | undefined {
+  if (font === 'heading') return fonts?.heading.family;
+  if (font === 'body') return fonts?.body.family;
+  if (font === 'script') return (fonts?.script ?? fonts?.heading)?.family;
+  return font;
+}
+
+/**
  * Static renders (thumbnails, gallery previews) have no browser to measure in,
  * so text that should shrink is scaled by an estimate instead: average glyph
  * widths for the font role, letter spacing and capitals, then the largest
- * scale at which the text fits the box (on one line, or wrapped). Long names
- * come out smaller rather than cut off.
+ * scale at which the text fits the box (on one line, or wrapped) with its
+ * widest word on a line of its own, by that word's letters in its family
+ * (LETTER_EM). Long names come out smaller rather than cut off or broken
+ * inside a word.
  */
-function estimatedFit(text: string, s: TextLayer['style'], frame: { w: number; h: number }, singleLine: boolean): number {
+function estimatedFit(text: string, s: TextLayer['style'], frame: { w: number; h: number }, singleLine: boolean, family: FontFamily | undefined): number {
   // Generous widths: a thumbnail's text may come out a little small, never cut off.
-  const glyph = (s.font === 'script' ? 0.52 : s.font === 'body' ? 0.58 : 0.62) * (s.transform === 'upper' ? 1.2 : 1) + s.letterSpacing;
+  const role = s.font === 'script' ? 0.52 : s.font === 'body' ? 0.58 : 0.62;
+  const glyph = role * (s.transform === 'upper' ? 1.2 : 1) + s.letterSpacing;
   const width = Array.from(text).length * s.size * glyph;
   if (singleLine) return Math.max(0.4, Math.min(1, (frame.w * 0.96) / width));
-  for (let fit = 1; fit > 0.4; fit -= 0.05) {
+  // Words never break inside: the widest must fit a line of its own.
+  const letters = family ? LETTER_EM[family] : undefined;
+  const bold = s.weight >= 600 ? 1 : 0;
+  const words = (s.transform === 'upper' ? text.toUpperCase() : text).split(/\s+/);
+  const widest = Math.max(
+    0,
+    ...words.map((w) => {
+      const capitals = inCapitals(w);
+      const em = letters?.[(capitals ? 2 : 0) + bold] ?? role * (capitals ? 1.2 : 1);
+      return (wordUnits(w, capitals) * em + Array.from(w).length * s.letterSpacing) * s.size;
+    }),
+  );
+  const wordFit = Math.max(0.4, Math.min(1, (frame.w * 0.94) / widest));
+  for (let step = 1; step > 0.4; step -= 0.05) {
+    const fit = Math.min(step, wordFit);
     const lines = Math.ceil((width * fit) / (frame.w * 0.92));
     if (lines * s.size * fit * s.lineHeight <= frame.h) return fit;
   }
@@ -234,8 +343,13 @@ function TextView({ layer, env }: { layer: TextLayer; env: LayerEnv }) {
   const s = layer.style;
   const size = env.u(s.size);
   const text = String(value);
-  const ink = textInk(s.color, env.backdrop, env.colors, s.contrast);
-  const shimmer = s.foil && layer.animation.motion === 'shimmer' && env.mode !== 'thumbnail' && env.mode !== 'edit';
+  const blind = s.press === 'emboss' || s.press === 'deboss';
+  // A finish follows the stock under the words (the backdrop's first colour). Where that is unknown (a photo, a set
+  // without its veil) there is no paper to press: a blind finish is printed raised, in the words' own ink.
+  const press = pressStyle(blind && !env.backdrop ? 'raised' : s.press, env.backdrop?.[0] ?? env.colors.surface, env.u(1), s.foil && !blind);
+  const ink = press.color ?? textInk(s.color, env.backdrop, env.colors, s.contrast);
+  const shimmer = s.foil && !blind && layer.animation.motion === 'shimmer' && env.mode !== 'thumbnail' && env.mode !== 'edit';
+  const shadow = [press.shadow, textShadow(s.shadow, size, env.colors.accent)].filter(Boolean).join(', ') || undefined;
   const style: CSSProperties = {
     width: '100%',
     height: '100%',
@@ -251,22 +365,26 @@ function TextView({ layer, env }: { layer: TextLayer; env: LayerEnv }) {
     letterSpacing: s.letterSpacing ? `${s.letterSpacing}em` : undefined,
     lineHeight: s.lineHeight,
     textTransform: TRANSFORM[s.transform],
-    textShadow: textShadow(s.shadow, size, env.colors.accent),
+    textShadow: shadow,
     whiteSpace: 'pre-wrap',
     overflowWrap: 'break-word',
     overflow: layer.overflow === 'wrap' ? 'visible' : 'hidden',
     // Foil: a metallic gradient made from the colour, painted through the letters. A shadow
     // would show through transparent glyphs, so it becomes a drop shadow around them.
-    ...(s.foil
+    // A blind finish is the stock itself: never foil.
+    ...(s.foil && !blind
       ? {
           color: 'transparent',
           WebkitTextFillColor: 'transparent',
-          backgroundImage: foilCss(hex(ink)),
+          backgroundImage: s.sheen ? `${SHEEN_CSS}, ${foilCss(hex(ink))}` : foilCss(hex(ink)),
           backgroundSize: shimmer ? '250% 100%' : '100% 100%',
           WebkitBackgroundClip: 'text',
           backgroundClip: 'text',
           textShadow: undefined,
-          filter: s.shadow === 'none' ? undefined : s.shadow === 'glow' ? `drop-shadow(0 0 calc(${size} * 0.25) ${env.colors.accent}aa)` : `drop-shadow(0 calc(${size} * 0.04) calc(${size} * 0.12) rgba(0,0,0,0.45))`,
+          filter:
+            [press.filter, s.shadow === 'none' ? undefined : s.shadow === 'glow' ? `drop-shadow(0 0 calc(${size} * 0.25) ${env.colors.accent}aa)` : `drop-shadow(0 calc(${size} * 0.04) calc(${size} * 0.12) rgba(0,0,0,0.45))`]
+              .filter(Boolean)
+              .join(' ') || undefined,
         }
       : {}),
   };
@@ -274,7 +392,7 @@ function TextView({ layer, env }: { layer: TextLayer; env: LayerEnv }) {
   const shrink = layer.overflow === 'shrink' && env.mode !== 'thumbnail';
   // A box too short for two lines is a single line: it shrinks to fit the width instead of wrapping.
   const singleLine = layer.frame.h < s.size * s.lineHeight * 1.8;
-  const estimate = layer.overflow === 'shrink' && !shrink ? estimatedFit(text, s, layer.frame, singleLine) : 1;
+  const estimate = layer.overflow === 'shrink' && !shrink ? estimatedFit(text, s, layer.frame, singleLine, familyOf(s.font, env.fonts)) : 1;
   return (
     <div style={style} className={shimmer ? 'bulava-shimmer' : undefined}>
       {shrink ? (
@@ -460,8 +578,12 @@ function ornamentShadow(kind: OrnamentLayer['shadow'], color: string, env: Layer
 function OrnamentView({ layer, env }: { layer: OrnamentLayer; env: LayerEnv }) {
   const uid = useSafeId();
   const flip = layer.flipX || layer.flipY ? `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})` : undefined;
-  const color = resolveColor(layer.color, env.colors, env.colors.secondary);
-  const filter = ornamentShadow(layer.shadow, color, env, layer.frame.w);
+  // A blind finish draws the ornament in the stock's own colour, raised or pressed (in its ink where the stock is
+  // unknown, as text does); letterpress keeps its ink.
+  const blind = layer.press === 'emboss' || layer.press === 'deboss';
+  const press = pressStyle(blind && !env.backdrop ? 'raised' : layer.press, env.backdrop?.[0] ?? env.colors.surface, env.u(1), true);
+  const color = press.color ?? resolveColor(layer.color, env.colors, env.colors.secondary);
+  const filter = [press.filter, ornamentShadow(layer.shadow, color, env, layer.frame.w)].filter(Boolean).join(' ') || undefined;
   if (ILLUSTRATION_NAMES.has(layer.ornament)) {
     return (
       <div style={{ width: '100%', height: '100%', transform: flip, filter }} aria-hidden="true">
@@ -527,7 +649,7 @@ function OrnamentView({ layer, env }: { layer: OrnamentLayer; env: LayerEnv }) {
           <svg width="0" height="0" style={{ position: 'absolute' }} focusable="false">
             <defs>
               <linearGradient id={`${uid}f`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={box[0]} y2={box[1]}>
-                {metalStops(hex(color)).map(([offset, stop], i) => (
+                {(layer.sheen ? sheenStops(hex(color)) : metalStops(hex(color))).map(([offset, stop], i) => (
                   <stop key={i} offset={offset} stopColor={stop} />
                 ))}
               </linearGradient>

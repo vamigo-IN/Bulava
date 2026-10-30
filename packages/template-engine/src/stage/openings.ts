@@ -1,7 +1,7 @@
 import type { StageIntro } from '@bulava/template-schema';
 import { cubicBezier, easeCamera, lerpPose, posesOf } from './camera';
 import type { CoverHinge, CoverMotion } from './covers3d';
-import { propTransform } from './planes';
+import { lightTransform, propTransform } from './planes';
 import type { CameraPose, Piece, StageSet, Vec3 } from './types';
 import { clamp, deg, NEAR_FADE, num, perspectiveOf, u } from './units';
 
@@ -70,8 +70,8 @@ export const OPENING_DRAG: Readonly<Record<StageIntro, { axis: 'up' | 'side'; ma
 /** A drag let go past this share of its scrub (arrival: q 0.2 of 0.6) completes the opening; shorter springs back. */
 export const DRAG_COMMIT = 1 / 3;
 
-/** Fired on the window when a stage opening has landed on the rest pose (the rig starts on it). */
-export const INTRO_DONE_EVENT = 'bulava:intro-done';
+/** Fired on the window when a stage opening has landed on the rest pose (the rig starts on it; intro-events.ts). */
+export { INTRO_DONE_EVENT } from '../intro-events';
 
 // ─────────────────────────── Easing ───────────────────────────
 
@@ -348,12 +348,11 @@ export function movedPoint(p: Vec3, id: string, move: CoverMove, motion: CoverMo
   return { x: at.x, y: at.y + (move.lift ?? 0) + (move.drop ?? 0), z: at.z + (move.push ?? 0) };
 }
 
-/** A piece's placement transform, as StageView writes it (props from planes.ts, lights centred on their largest disc). */
+/** A piece's placement transform, as StageView writes it (props and lights from planes.ts). */
 function placementOf(piece: Piece): string {
   if (piece.kind === 'plane') return piece.plane.transform;
   if (piece.kind === 'prop') return propTransform(piece);
-  const R = piece.bloom ? piece.r * 3 : piece.r;
-  return `translate3d(${u(piece.at.x - R)}, ${u(piece.at.y - R)}, ${u(piece.at.z)})`;
+  return lightTransform(piece);
 }
 
 /**

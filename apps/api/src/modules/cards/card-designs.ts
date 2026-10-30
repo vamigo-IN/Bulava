@@ -1,5 +1,5 @@
 import { createHash, randomInt } from 'node:crypto';
-import { CardDesignSchema, cardAssetIds, cardFromTemplate, hasCardDesign, stableStringify, type CardDesign, type TemplateDefinition } from '@bulava/template-schema';
+import { boardStages, CardDesignSchema, cardAssetIds, cardFromTemplate, hasCardDesign, stableStringify, templateStage, type CardDesign, type TemplateDefinition } from '@bulava/template-schema';
 import { AppError } from '../../common/errors/app-error';
 
 /** A published template, as the card flow uses it. */
@@ -38,6 +38,9 @@ export function checkDesign(raw: unknown, template: CardTemplate): CardDesign {
   if (!template.definition.languages.includes(design.language)) throw new AppError('UNSUPPORTED_LANGUAGE', 'This template is not available in that language.');
   if (template.eventTypes.length && !template.eventTypes.includes(design.eventType)) throw new AppError('INVALID_EVENT_TYPE', 'This template is not made for that occasion.');
   if (cardAssetIds(design).some((id) => !template.assets.has(id))) throw new AppError('CUSTOMIZATION_INVALID', 'This design shows an image that is not part of its template.');
+  // A card's stage backdrop is its own template's venue (docs/cards.md), never another set.
+  const own = templateStage(template.definition);
+  if (boardStages(design.board).some((stage) => stage !== own)) throw new AppError('CUSTOMIZATION_INVALID', 'This design shows a venue that is not part of its template.');
   if (stableStringify(design).length > MAX_DESIGN_BYTES) throw new AppError('CUSTOMIZATION_INVALID', 'This card has too much in it. Remove a few elements and try again.');
   return design;
 }

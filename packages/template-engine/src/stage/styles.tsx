@@ -1,4 +1,5 @@
-import { buildCss, motionCss } from './motion';
+import { BUILD_DURATION } from './motion';
+import { num } from './units';
 
 /**
  * The stage's stylesheet (final.md §2.2, §3.1.4–3.1.6, §3.8, §3.9), rendered
@@ -6,10 +7,17 @@ import { buildCss, motionCss } from './motion';
  *
  *  - `--u` on the stage box from container units, so the server writes the
  *    same strings for every screen (fixed boxes set --u inline in px instead);
- *  - the motion kinds and build-ins compiled once;
+ *  - the raster caps of planes on touch screens (`data-cap`, project.ts);
+ *  - the camera's elements as layers for the page's whole life (nothing
+ *    toggles them, so no piece is re-rastered mid-show), the look easing
+ *    between the rig's few writes a second;
+ *  - the build-in on each building piece (its keyframes are the stage's own,
+ *    StageView): the from-state while `.bulava-unbuilt`, played by
+ *    `.bulava-build` with a delay by depth;
  *  - the rig's breath (on the individual rotate/translate properties, so the
- *    scroll dolly's transform composes with it), paused off screen and while
- *    an opening plays;
+ *    scroll dolly's transform composes with it), paused off screen and gone
+ *    while an opening holds the camera, which sways a little on the look
+ *    while it waits for the guest;
  *  - 3D typography by line (`.bulava-type-pre` hides, `.bulava-type` plays),
  *    the words' scrims hidden and shown with their lines (the head's with the head, the tail's after the names);
  *  - the hero's foot fading into the section that follows (its band, read
@@ -18,13 +26,26 @@ import { buildCss, motionCss } from './motion';
  *    build-in or type-in, the stage opening's overlay hidden from first paint.
  *
  * Structure (frame, lens, chain, pieces) is inline in StageView, so stills and
- * films need none of this.
+ * films need none of this; a live or preview stage's particles (only the stage
+ * hero draws one) take their static style from here. Every keyframe here and in StageView is written
+ * out: a keyframe that reads a custom property runs on the main thread
+ * (ADR-082); the breath's depth is the one exception, measured as free.
  */
 export const STAGE_CSS = `
 .bulava-stage { --u: max(calc(100cqh / 800), calc(100cqw / 1200)); }
 @supports not (height: 1cqh) { .bulava-stage { --u: calc(100vh / 800); } }
-${motionCss}
-${buildCss}
+@media (pointer: coarse) {
+  .bulava-stage [data-cap="1.5"] { --bulava-cap: 1.5; }
+  .bulava-stage [data-cap="2"] { --bulava-cap: 2; }
+  .bulava-stage [data-cap="3"] { --bulava-cap: 3; }
+}
+.bulava-stage:is([data-mode="live"], [data-mode="preview"]) :is(.bulava-stage-lens, .bulava-stage-rig, .bulava-stage-look, .bulava-stage-world) { will-change: transform; }
+.bulava-stage:is([data-mode="live"], [data-mode="preview"]) .bulava-stage-look { transition: transform 0.14s linear; }
+.bulava-stage[data-mode="live"] [data-enter-fade] { will-change: opacity; }
+.bulava-unbuilt .bulava-piece[data-pbuild] { animation: var(--build-anim) ${num(BUILD_DURATION)}s ease-out paused both; }
+.bulava-build .bulava-piece[data-pbuild] { animation: var(--build-anim) ${num(BUILD_DURATION)}s ease-out var(--build-delay, 0s) both; }
+.bulava-particle-at { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.bulava-particle-at > .bulava-particle { display: block; width: 100%; height: 100%; overflow: visible; }
 @keyframes bulava-stage-breath {
   0% { rotate: y 0deg; translate: 0 0 0; animation-timing-function: cubic-bezier(0.61, 1, 0.88, 1); }
   25% { rotate: y 1.5deg; translate: 0 0 calc(10 * var(--u)); animation-timing-function: cubic-bezier(0.12, 0, 0.39, 0); }
@@ -33,7 +54,15 @@ ${buildCss}
   100% { rotate: y 0deg; translate: 0 0 0; }
 }
 .bulava-stage:is([data-mode="live"], [data-mode="preview"]) .bulava-stage-rig { animation: bulava-stage-breath 12s infinite; }
-[data-opening-state="playing"] .bulava-stage-rig { animation: none; }
+[data-opening-state] .bulava-stage-rig { animation: none; }
+@keyframes bulava-stage-sway {
+  0% { transform: rotateY(0deg) rotateX(0deg); }
+  25% { transform: rotateY(0.5deg) rotateX(-0.16deg); }
+  50% { transform: rotateY(0.1deg) rotateX(0.22deg); }
+  75% { transform: rotateY(-0.5deg) rotateX(0.05deg); }
+  100% { transform: rotateY(0deg) rotateX(0deg); }
+}
+[data-opening-state="waiting"] .bulava-stage-look { animation: bulava-stage-sway 11s ease-in-out infinite; }
 .bulava-stage-off, .bulava-stage-off * { animation-play-state: paused !important; }
 [data-stage-words] [data-line] { display: inline-block; }
 .bulava-type-pre [data-line], .bulava-type-pre [data-type-fade] { opacity: 0; }
@@ -63,8 +92,7 @@ ${buildCss}
 [data-bulava-stage-hero][data-stage-tone="light"]:has(+ [class*="bg-[var(--t-surface)]"]) { --bulava-stage-foot: var(--t-surface); }
 @media (prefers-reduced-motion: reduce) {
   .bulava-stage, .bulava-stage *, [data-stage-words], [data-stage-words] * { animation: none !important; }
-  .bulava-stage .bulava-particle { display: none !important; }
-  .bulava-unbuilt [data-build] { transform: none !important; opacity: 1 !important; }
+  .bulava-stage :is(.bulava-particle-at, .bulava-particle) { display: none !important; }
   .bulava-type-pre [data-line], .bulava-type-pre [data-type-fade], .bulava-type-pre .bulava-stage-scrim { opacity: 1 !important; }
   [data-stage-opening] { display: none !important; }
 }

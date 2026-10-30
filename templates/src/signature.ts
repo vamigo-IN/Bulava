@@ -107,6 +107,11 @@ export const SIGNATURE_SPECS: WebsiteSpec[] = [
     description: 'A lotus pond with floating diyas and a petal shower in calm saffron tones for pujas, griha pravesh and naming ceremonies.',
     tags: ['signature', 'puja', 'griha-pravesh', 'traditional'], eventTypes: ['RELIGIOUS', 'HOUSEWARMING', 'NAMING_CEREMONY', 'THREAD_CEREMONY'], layout: 'signature-celebration',
     colors: palette('#9a3412', '#2a7f86', '#fcd9a8', '#fffaf3', '#fbeedd', '#2f1a0d', '#86684f'),
+    presets: [
+      { name: 'Lotus Blessings', colors: palette('#9a3412', '#2a7f86', '#fcd9a8', '#fffaf3', '#fbeedd', '#2f1a0d', '#86684f') },
+      // Satyanarayan Katha's colours (retired 2026-10-23 as a lookalike of this lotus pond: lookalikes.ts RETIRED_WEBSITES).
+      { name: 'Satyanarayan Katha', colors: palette('#991b1b', '#2a7f86', '#fcd34d', '#fffaf1', '#fdefd8', '#351410', '#7f5a4d') },
+    ],
     look: 'garden', effect: 'petals', fonts: 'heritage', ornament: 'lotus', dress: { edge: 'none' }, pattern: 'none',
     hero: 'lotus', footer: 'blessing', timeline: 'diya', gallery: 'polaroid', intro: 'petals', invocation: INVOCATION.om, music: true,
   },

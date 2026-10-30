@@ -1,8 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { INTRO_OPEN_EVENT } from '../intro';
-import { INTRO_DONE_EVENT } from '../stage/openings';
+import { INTRO_DONE_EVENT, INTRO_OPEN_EVENT } from '../intro-events';
 
 /** How long after the guest's tap the words start to rise: the doors have begun to part by then. */
 const AFTER_TAP_MS = 380;

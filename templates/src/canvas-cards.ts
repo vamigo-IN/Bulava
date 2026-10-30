@@ -1,6 +1,7 @@
 import type { ArtboardInput, LayerInput } from '@bulava/template-schema';
 import { palette, TITLE } from './builder';
 import { at, b, cardButtons, eyebrows, lit, orn, photo, scene, sec, shape, t, text, widget, type CanvasSpec, type TextStyleInput } from './canvas-kit';
+import { MONOGRAM } from './premium-cards';
 
 /**
  * The card collection: canvas invitations composed like printed cards, with the
@@ -37,17 +38,19 @@ const gajrajHeroMobile: ArtboardInput = {
     orn('lantern-r', 'lantern', at(330, 64, 32, 64), { color: 'secondary', shadow: 'glow', animation: { entrance: 'fadeDown', delaySec: 0.4, motion: 'sway' } }),
     text('invocation', lit('॥ श्री गणेशाय नमः ॥'), at(70, 100, 250, 22), { font: 'Tiro Devanagari Hindi', size: 14, color: 'accent', letterSpacing: 0.04 }, { animation: { entrance: 'fade', delaySec: 0.2 } }),
     shape('photo-bg', 'arch', jharokhaOpening(95, 126, 200), { fill: { type: 'gradient', gradient: { from: 'accent', to: 'secondary', angle: 180 } } }),
+    // Without a photo the window holds the couple's monogram, never an empty gold box.
+    text('monogram', MONOGRAM, at(136, 238, 117, 64), { font: 'script', size: 34, color: 'primary', foil: true, contrast: false }, { animation: { entrance: 'fade', delaySec: 0.2 } }),
     photo('photo', 'photo.cover', jharokhaOpening(95, 126, 200), { mask: 'arch', animation: { entrance: 'zoomIn', delaySec: 0.15 } }),
     orn('jharokha', 'jharokha', at(95, 126, 200, 293), { color: 'secondary', foil: true, shadow: 'soft', animation: { entrance: 'zoomIn' } }),
     orn('elephant-l', 'elephant', at(-10, 344, 160, 128), { color: 'accent', shadow: 'soft', animation: { entrance: 'slideRight', delaySec: 0.3 } }),
     orn('elephant-r', 'elephant', at(240, 344, 160, 128), { color: 'accent', flipX: true, shadow: 'soft', animation: { entrance: 'slideLeft', delaySec: 0.3 } }),
     ...eyebrows('eyebrow', at(40, 486, 310, 20), WEDDING_EYEBROWS, GAJRAJ_EYEBROW),
-    text('names', TITLE, at(18, 504, 354, 104), { font: 'script', size: 54, color: 'secondary', foil: true, lineHeight: 1.04 }, { animation: { entrance: 'fadeUp', delaySec: 0.45, motion: 'shimmer' } }),
+    text('names', TITLE, at(44, 504, 302, 104), { font: 'script', size: 54, color: 'secondary', foil: true, lineHeight: 1.04 }, { animation: { entrance: 'fadeUp', delaySec: 0.45, motion: 'shimmer' } }),
     orn('flourish', 'flourish', at(105, 610, 180, 36), { color: 'secondary', foil: true, animation: { entrance: 'fade', delaySec: 0.55 } }),
     text('date', b('event.startDate', { format: 'dateWithWeekday' }), at(30, 648, 330, 26), { font: 'heading', size: 16, weight: 600, color: 'accent', letterSpacing: 0.12, transform: 'upper' }, { animation: { entrance: 'fadeUp', delaySec: 0.6 } }),
     text('city', b('venue.city'), at(40, 676, 310, 20), { font: 'body', size: 11, weight: 500, color: 'accent', letterSpacing: 0.24, transform: 'upper' }, { visibleWhen: { exists: 'venue.city' }, animation: { entrance: 'fadeUp', delaySec: 0.65 } }),
     widget('countdown', { type: 'countdown', variant: 'boxes', size: 20, color: 'primary', labelColor: 'primary', boxColor: 'accent', font: 'heading' }, at(48, 704, 294, 64), { animation: { entrance: 'fadeUp', delaySec: 0.75 } }),
-    text('blessings', t('template.blessings'), at(44, 774, 302, 16), { font: 'body', size: 8.5, weight: 500, color: 'accent', letterSpacing: 0.14, transform: 'upper' }, { animation: { entrance: 'fade', delaySec: 0.9 } }),
+    text('blessings', t('template.blessings'), at(52, 774, 286, 16), { font: 'body', size: 8.5, weight: 500, color: 'accent', letterSpacing: 0.14, transform: 'upper' }, { animation: { entrance: 'fade', delaySec: 0.9 } }),
   ],
 };
 

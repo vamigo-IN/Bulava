@@ -72,7 +72,8 @@ export function runTemplateChecks(definition: TemplateDefinition): TemplateCheck
           // Shrinking text absorbs a moderate overflow; wrapping text must fit as drawn.
           const capacity = Math.floor(lines * perLine * (layer.overflow === 'shrink' ? 1.6 : 1));
           check(path, layer.content, required, capacity);
-          if (!layer.style.contrast) {
+          // Blind emboss and deboss are the stock itself, decoration that never carries words to read.
+          if (!layer.style.contrast && layer.style.press !== 'emboss' && layer.style.press !== 'deboss') {
             const background = layerBackdrop(board, index, definition.theme.colors);
             const ink = solidColorOf(layer.style.color, definition.theme.colors);
             if (ink && background?.some((bg) => contrastRatio(ink, bg) < AA_TEXT)) contrast.push(path);
@@ -91,6 +92,7 @@ export function runTemplateChecks(definition: TemplateDefinition): TemplateCheck
         }
       }),
     );
+    for (const [format, board] of Object.entries(definition.card ?? {})) if (board) checkBoard('card', format, board);
     definition.scenes?.forEach((scene) => {
       scene.elements.forEach((el) => {
         if (el.kind === 'text') check(`${scene.id}.${el.id}`, el.content, false, Math.max(12, Math.floor((el.frame.w / (el.style.fontSize * 0.55)) * Math.max(1, Math.floor(el.frame.h / (el.style.fontSize * el.style.lineHeight))))));

@@ -14,31 +14,59 @@ Anyone can turn a template into a personalised invitation card at `/cards`, with
 
 ## Templates as cards
 
-Every template whose first section is a canvas section can become a card: the 479 canvas templates (406 designs: the factory's, the hand-made ones and the stationery collection). The three older DIGITAL_CARD scene templates keep serving the event dashboard's card and are not in the gallery.
+Every template whose first section is a canvas section can become a card, and so can a template that draws a card of its own (`definition.card`, [below](#card-boards-stage-backdrops-and-finishes)): the canvas templates (the factory's, the hand-made ones and the stationery collection) and the 19 Signature 3D templates, whose venue cards show their own set behind the words. `hasCardDesign` and the API's `preview.card` say which; galleries and the console's showcase read `preview.card`. The three older DIGITAL_CARD scene templates keep serving the event dashboard's card and are not in the gallery.
 
-`cardFromTemplate(definition, { format, eventType, language, tags })` (`@bulava/template-schema`, `cards.ts`) makes a card design from the opening artboard:
+`cardFromTemplate(definition, { format, eventType, language, tags })` (`@bulava/template-schema`, `cards.ts`) makes a card design from the format's board (`cardBoardFor`: the template's own board for that format, else its phone board or opening artboard, fitted):
 
+- website-only layers (a countdown, reply buttons) are left out and card-only ones kept, without the condition (`visibleWhen.surfaces`);
 - the wording for the occasion: layers shown only for other event types are dropped, other conditions follow the sample invitation;
 - every text is either **linked** to the card's details (names, date, venue, message, family; `CARD_DETAIL_BINDINGS`; a timeline's `functions[0..3]` fields) or turned into words the customer can edit; time-formatted values become words, dates stay linked;
 - a timeline keeps its rows: the card's details start with as many sample functions as the design shows, and a row whose function is removed hides (the only condition a card keeps);
-- widgets become text (a countdown becomes the time and venue in the same lettering; date/time/venue rows become lines) or are dropped (buttons);
+- widgets a design still has become text (a countdown becomes the time and venue in the same lettering, 13 units at least and on two lines where the box has room; date/time/venue rows become lines) or are dropped (buttons). Templates now say it themselves: the factory's countdowns and the stationery's reply blocks are website-only, with a card-only line in their place (the time and venue set as the date is; *Kindly reply to the family*, `template.card.reply`, over a hairline);
 - motion is removed and the artboard is fitted to the format.
 
 A **card design** (`CardDesignSchema`) is self-contained: `{ v, templateKey, format, eventType, language, colors, fonts, details, board, photos }`. Its board is an ordinary canvas artboard at the format's size; `photos` maps photo spots (`photo.*`, `photos[0..2]`) to the card's uploads. The API checks every saved design against its template: the board size matches the format, no widgets or conditions, text binds only to card details, images are the template's own assets or photo spots, photos are this card's uploads, and the language and occasion are the template's.
 
 ### Formats
 
-| Format | Design size | Image | Starts from |
+| Format | Design size | Image | Starts from (when the template draws no board for it) |
 |---|---|---|---|
-| Phone (default) | 390 × 844 | 1170 × 2532 | the phone artboard |
-| Story 9:16 | 450 × 800 | 1080 × 1920 | the phone artboard |
-| Portrait 5 × 7 | 500 × 700 | 1500 × 2100 | the phone artboard |
-| Square | 640 × 640 | 1080 × 1080 | the phone artboard |
-| Landscape 16:10 | 1440 × 900 | 1920 × 1200 | the desktop artboard |
+| Phone (default) | 390 × 844 | 1170 × 2532 | the phone board, else the phone artboard |
+| Story 9:16 | 450 × 800 | 1080 × 1920 | the phone board or artboard |
+| Portrait 5 × 7 | 500 × 700 | 1500 × 2100 | the phone board or artboard |
+| Square | 640 × 640 | 1080 × 1080 | the 5 × 7 board (the closer shape), else the phone board or artboard |
+| Landscape 16:10 | 1440 × 900 | 1920 × 1200 | the desktop artboard, else the phone board |
 
-`cardFromTemplate` fits the format's artboard with `fitBoard`, without stretching or cropping: layers spanning the board stretch with it, layers touching an edge stay on that edge (corner art keeps bleeding off it), the rest keep their place proportionally, and sizes, type and borders scale by the smaller ratio.
+A format the template draws (`definition.card[format]`) is used as drawn. Otherwise `cardFromTemplate` fits the source with `fitBoard`, without stretching or cropping: layers spanning the board stretch with it, layers touching an edge stay on that edge (corner art keeps bleeding off it), the rest keep their place proportionally, and sizes, type and borders scale by the smaller ratio.
 
-Switching format in the editor (`withCardFormat`, one undo step) lays the card out as the template does at that size, the same as starting over there, and carries the customer's work across: palette, fonts, details and photos, and on each element their words, styles, colours, crops and what they hid. Element by element (by layer id), a size they changed keeps its proportion to the template's at the new size; elements they deleted stay deleted; elements they added keep their place proportionally; the stacking order stays theirs. Their moves of the template's elements survive between sizes drawn from the same artboard (phone, story, portrait, square) and are laid out afresh across artboards (phone and landscape), where a position on one means nothing on the other.
+Switching format in the editor (`withCardFormat`, one undo step) lays the card out as the template does at that size, the same as starting over there, and carries the customer's work across: palette, fonts, details and photos, and on each element their words, styles, colours, crops and what they hid. Element by element (by layer id), a size they changed keeps its proportion to the template's at the new size; elements they deleted stay deleted; elements they added keep their place proportionally; the stacking order stays theirs. Their moves of the template's elements survive between sizes made from the same board (phone, story, portrait and square from one artboard) and are laid out afresh across boards (phone and landscape, or any format the template draws itself), where a position on one means nothing on the other.
+
+## Card boards, stage backdrops and finishes
+
+What a template can draw for its card, beyond the opening artboard (ADR-085):
+
+- **Card boards** (`definition.card`, `TemplateCardSchema`): a template may draw its card itself, a board per format at the format's own size. The phone board is the source of the others; a 5 × 7 drawn for print, a square or a landscape replaces fitting for its format. `validateTemplateDefinition` holds them to what a card may show (no widgets or template sections, card-safe text, card photo spots, licensed assets listed). Websites never read them, and hosts' customisations never carry them. The Signature 3D templates draw theirs in `templates/src/stages/card.ts` (`stageCard`, from `stageWebsite`).
+- **Stage backdrops** (`kind: 'stage'`, `StageLayerSchema`): a template's own Signature set behind a card's words, still, at its rest pose, a step in or a step back, with its words veil. Cards only (validation refuses one on a website, film or host's board), one per board, filling it, opaque, upright and still, under a board without texture; the API refuses a design that shows another template's venue. `canvas/stage-layer.tsx` draws it with `StageView` in still mode: its set loads on demand (`stage/sets/load.ts`, one set per page rather than nineteen), and until it has, the layer paints the veil's colour and carries `data-stage-pending`, which the export page waits out (`render-frame.tsx`). Words over it are checked against the veil's colour (`stageVeilColor`); the venue cards' inks are measured on the real pixels.
+- **Print finishes** (`press` on text and ornaments): *letterpress* (the ink, a light lip below and a darker edge above), blind *emboss* and *deboss* (the stock itself, raised or pressed) and *raised* thermography, drawn as shadows that follow the stock under them (`pressStyle`, `canvas/colors.ts`), as drop-shadows on foil. Blind finishes are decoration: never on names, dates or places, and never with contrast correction. **Sheen** (`sheen`, foil only) lays a narrow band of light across the foil.
+- **Card-only and website-only layers** (`visibleWhen.surfaces`): `CanvasArtboard` draws a board as a website's (`surface: 'website'`, films too) or a card's (`CardView`), leaving out the other surface's layers.
+- **Paper** (`kind: 'paper'`, `PaperLayerSchema`, drawn by `canvas/paper.tsx`): a sheet of stock in its own design units (a deckle is never stretched): its fill (a colour, a gradient, a pattern liner or a licensed image), a die-cut `outline` (a card, an arch, a cusped or pointed arch, a lancet, a gopuram, double doors, a round or an oval, a scalloped arch, or paper-cut hills, clouds or waves along its top), an `edge` (clean, deckled, torn, scalloped or pinked: a whole number of lobes or teeth to a side), a `window` cut through it, laser-cut `lace` (eight patterns, one tile each, kept clear of a `rim`; every bar of paper is at least 2.6 units wide at every size and no hole sits inside another), an `elevation` (0 printed flat to 3 a raised layer, shadows that follow every cut), vellum (`translucency`: a rectangular sheet frosts what is below), a gilded edge (`gild`), a blind-embossed border (`emboss`) and handmade fibres (`grain`). Websites and cards alike; at most 12 sheets to a board. Words on a sheet are judged on its stock, words in its window on what shows through; vellum up to 0.35 see-through still counts as paper, beyond it the browser check measures. A finish (`press`) over a sheet follows the sheet's stock; where the stock is unknown a blind finish prints raised in its ink, and validation refuses one over a venue backdrop without its veil.
+
+### Kaagaz, the paper collection
+
+Forty-one factory designs made of paper layers ([ADR-085](decisions.md#adr-085-cards-worth-printing-card-boards-venue-backdrops-paper-layers-and-print-finishes-2026-10-30)), tagged `press` (the card gallery's *Paper craft*): eight compositions in `templates/src/factory/compositions-press.ts`, laid out by the themes in `themes-press-wedding.ts` and `themes-press-life.ts`.
+
+| Composition | What it is | Tier |
+|---|---|---|
+| `lasercut` | a dark sheet laser-cut in lace over the card, a window (arch or round) where the words are, its edge gilded | Signature |
+| `pocket` | an insert in a folder, a liner peeking over the pocket's edge, the functions on the pocket, a satin band with a wax seal | Signature |
+| `diecut` | a card cut to a shape (an arch with art in its apex and the photo, double doors under a toran, a round, a bevelled duplex) on its liner | Signature |
+| `deckle` | deckled handmade sheets on a table, a blind-embossed border, watercolour florals or a printed border band | Premium |
+| `vellum` | a vellum sheet over watercolour, the words printed on the vellum, a satin band with a seal or a bow | Premium |
+| `scroll` | a torn parchment between turned rods with silk tassels, or three palm leaves bound with thread | Premium |
+| `envelope` | the card drawn half out of a lined envelope, sealed, the city and date on its front | Premium |
+| `papercut` | layered paper-cut hills (or waves) and clouds, the theme's art between the layers, by day or at night | Free |
+
+Each composition draws the phone board by hand; the desktop board takes the same stack centred, anything that ran edge to edge stretched across it (a lace sheet keeps its window where it was), and the 5 × 7 print board (`definition.card.portrait`, through `CanvasSpec.cardBoards`) takes it too, still, with the paper as the board: no table, envelope or deckle at the trim. The words are one block in every composition (the invocation on Hindu designs, the eyebrow, the names, a foil divider, the date, the time and venue, the city, and the family's blessing line, `custom.blessings`, when the host writes one), finished by the theme's `press.names`: foil with a sheen, letterpress, or raised foil. A kit's `press` (`factory/kit.ts`) chooses the stocks, cuts, lace, liner, finishes, seal, ribbon or bow, and the art.
 
 ## Editor
 
@@ -138,7 +166,7 @@ The console's numbers come from these facts: cards made (customised sessions), f
 
 ## Export renderer
 
-The media worker renders each export (`card-render` queue, one at a time by default: `CARD_RENDER_CONCURRENCY`): Chromium (`puppeteer-core`; Alpine's `chromium` in the media worker image, `CHROMIUM_PATH` to override) opens `WEB_INTERNAL_URL/cards/render/<token>` at the format's design size and pixel ratio, with reduced motion. The page fetches `GET /public/cards/render/<token>` (the design, signed photo links, the watermark or none) and draws `CardView` exactly as the editor does; it marks itself ready once fonts are in, text has been fitted with them and every image has loaded. The screenshot becomes a JPEG (quality 92, 4:4:4) and a PNG in private storage (`cards/exports/<id>.jpg`, `.png`; the PNG is saved first, so a READY export has both); its PDF is made from the JPEG when first asked for ([Files](#files)).
+The media worker renders each export (`card-render` queue, one at a time by default: `CARD_RENDER_CONCURRENCY`): Chromium (`puppeteer-core`; Alpine's `chromium` in the media worker image, `CHROMIUM_PATH` to override) composites on SwiftShader with CPU raster, as stage films do (`--use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu-rasterization`; the image installs `chromium-swiftshader`, without which Alpine's Chromium falls back to the software compositor, which leaves tiles of large 3D planes undrawn; flat cards come out the same either way, and the image's Noto Arabic and Gurmukhi fonts cover the invocations), opens `WEB_INTERNAL_URL/cards/render/<token>` at the format's design size and pixel ratio, with reduced motion. The page fetches `GET /public/cards/render/<token>` (the design, signed photo links, the watermark or none) and draws `CardView` exactly as the editor does; it marks itself ready once fonts are in, text has been fitted with them, every image has loaded and no stage backdrop is still loading its set. The screenshot becomes a JPEG (quality 92, 4:4:4) and a PNG in private storage (`cards/exports/<id>.jpg`, `.png`; the PNG is saved first, so a READY export has both); its PDF is made from the JPEG when first asked for ([Files](#files)).
 
 The render token is `<exportId>.<expiry>.<HMAC>`, valid for ten minutes, minted by the worker. Nginx refuses `/cards/render/` and `/api/v1/public/cards/render/` from outside; the worker reaches the web app inside the Docker network, and the API redacts the token from its logs. A failed render is retried twice; after the last attempt the export is FAILED, and the editor or the order page makes a new one.
 

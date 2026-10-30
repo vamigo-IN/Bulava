@@ -32,11 +32,14 @@ export const SHOWCASE_RULES: Record<ShowcaseSection, { max: number; fit: Showcas
   cards: { max: 24, fit: 'card' },
 };
 
-/** Whether a published template (its outputs and the opening section's kind and variant) fits a section. */
-export function fitsShowcase(section: ShowcaseSection, template: { outputs: readonly string[]; heroSection?: string | null; heroVariant?: string | null }): boolean {
+/**
+ * Whether a published template (its outputs, the opening section's kind and variant, and whether it makes a digital
+ * card: a canvas opening or a card board drawn for it) fits a section.
+ */
+export function fitsShowcase(section: ShowcaseSection, template: { outputs: readonly string[]; heroSection?: string | null; heroVariant?: string | null; card?: boolean }): boolean {
   const fit = SHOWCASE_RULES[section].fit;
   if (fit === 'video') return template.outputs.includes('VIDEO');
-  if (fit === 'card') return template.heroSection === 'canvas';
+  if (fit === 'card') return template.card ?? template.heroSection === 'canvas';
   if (fit === 'stage') return template.outputs.includes('WEBSITE') && template.heroSection === 'hero' && template.heroVariant === 'stage';
   return template.outputs.includes('WEBSITE');
 }

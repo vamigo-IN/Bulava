@@ -1,6 +1,8 @@
 export * from '../generated/client';
 export { createPrismaClient, getPrismaClient } from './client';
 export { seedReferenceData, seedTemplates } from './seed-data';
+/** Retired catalog keys and the template kept in each one's place: the seed retires them, the public template API leads their links on (ADR-084). */
+export { TEMPLATE_MOVED_TO } from '@bulava/template-catalog';
 export { seedSitePages, SITE_PAGES, type SeedSitePage } from './site-pages';
 export { ORIGINAL_TRACKS } from './music-seed';
 export { seedPlatformAdmin, type PlatformAdminSeed, type PlatformAdminSeedResult } from './admin-seed';

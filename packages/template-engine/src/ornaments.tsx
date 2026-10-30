@@ -217,10 +217,18 @@ export function Divider({ ornament }: { ornament: OrnamentName }) {
 
 /** Background pattern as a CSS background-image (data URI, currentColor-free). */
 export function patternStyle(pattern: string, color: string, strength?: number): CSSProperties {
+  const tile = patternTile(pattern, color, strength);
+  return tile ? { backgroundImage: `url("${tile.href}")` } : {};
+}
+
+/** A pattern's tile: its size and its drawing as an SVG data URI (a paper sheet's liner paints it in an SVG <pattern>). */
+export function patternTile(pattern: string, color: string, strength?: number): { width: number; height: number; href: string } | null {
   const c = encodeURIComponent(color);
   const o = (fallback: number) => strength ?? fallback;
   const svg = (w: number, h: number, body: string) => ({
-    backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'%3E${body}%3C/svg%3E")`,
+    width: w,
+    height: h,
+    href: `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'%3E${body}%3C/svg%3E`,
   });
   switch (pattern) {
     case 'dots':
@@ -271,9 +279,16 @@ export function patternStyle(pattern: string, color: string, strength?: number):
     }
     case 'kolam':
       return svg(32, 32, `%3Cg fill='none' stroke='${c}' stroke-opacity='${o(0.2)}'%3E%3Cpath d='M16 8.5 Q23.5 8.5 23.5 16 Q23.5 23.5 16 23.5 Q8.5 23.5 8.5 16 Q8.5 8.5 16 8.5Z'/%3E%3C/g%3E%3Cg fill='${c}' fill-opacity='${o(0.24)}'%3E%3Ccircle cx='16' cy='16' r='1.3'/%3E%3Ccircle cx='0' cy='0' r='1.3'/%3E%3Ccircle cx='32' cy='0' r='1.3'/%3E%3Ccircle cx='0' cy='32' r='1.3'/%3E%3Ccircle cx='32' cy='32' r='1.3'/%3E%3C/g%3E`);
+    case 'phulkari':
+      // Bagh: Punjab's silk-darned diamonds, a ring round a solid heart, with lozenges between.
+      return svg(
+        32,
+        32,
+        `%3Cpath d='M16 3 L29 16 L16 29 L3 16Z' fill='none' stroke='${c}' stroke-opacity='${o(0.26)}' stroke-width='1.3'/%3E%3Cg fill='${c}' fill-opacity='${o(0.3)}'%3E%3Cpath d='M16 9.5 L22.5 16 L16 22.5 L9.5 16Z M0 -3.5 L3.5 0 L0 3.5 L-3.5 0Z M32 -3.5 L35.5 0 L32 3.5 L28.5 0Z M0 28.5 L3.5 32 L0 35.5 L-3.5 32Z M32 28.5 L35.5 32 L32 35.5 L28.5 32Z'/%3E%3C/g%3E`,
+      );
     case 'scales':
       return svg(40, 40, `%3Cg fill='none' stroke='${c}' stroke-opacity='${o(0.16)}'%3E%3Cpath d='M0 20 A20 20 0 0 1 40 20 M8 20 A12 12 0 0 1 32 20 M-20 40 A20 20 0 0 1 20 40 M20 40 A20 20 0 0 1 60 40 M-12 40 A12 12 0 0 1 12 40 M28 40 A12 12 0 0 1 52 40'/%3E%3C/g%3E`);
     default:
-      return {};
+      return null;
   }
 }

@@ -1,6 +1,6 @@
 import { INVOCATION, palette, website, type CatalogEntry, type WebsiteSpec } from './builder';
 import { SIGNATURE_SPECS } from './signature';
-import { LOOKALIKES } from './lookalikes';
+import { LOOKALIKES, RETIRED_WEBSITES } from './lookalikes';
 
 const W = ['WEDDING'];
 const WE = ['WEDDING', 'ENGAGEMENT'];
@@ -23,6 +23,8 @@ const SPECS: WebsiteSpec[] = [
       { name: 'Crimson & Marigold', colors: palette('#a3123a', '#e8891d', '#f6c343', '#fff8ec', '#fdf0d8', '#3b1410', '#7c4a3c') },
       { name: 'Rani Pink', colors: palette('#b0145f', '#f08c1f', '#f9c74f', '#fff6f3', '#fde9e4', '#3a0f22', '#7d4a5c') },
       { name: 'Haldi Sunset', colors: palette('#9a3412', '#dd6b20', '#fbd05d', '#fffaf0', '#fdefd0', '#3a1a08', '#7a5335') },
+      // Bandhani Bliss's colours (retired 2026-10-23 as a lookalike of this toran hero: lookalikes.ts RETIRED_WEBSITES).
+      { name: 'Bandhani Bliss', colors: palette('#be185d', '#ea580c', '#fde047', '#fff7f9', '#ffeef3', '#3a0f22', '#835469') },
     ],
     look: 'heritage', effect: 'marigold', heroTone: 'dark', fonts: 'grand', ornament: 'marigold', pattern: 'none',
     hero: 'toran', footer: 'skyline', rsvp: 'card', venue: 'illustrated', timeline: 'diya', couple: 'portraits', gallery: 'mosaic', story: 'curtain', countdown: 'flip',
@@ -135,14 +137,6 @@ const SPECS: WebsiteSpec[] = [
     colors: palette('#4c1d6f', '#2f7d32', '#d4af37', '#fbf8fd', '#f4ecf9', '#221530', '#6b5a7a'),
     look: 'royal', effect: 'goldDust', heroTone: 'dark', fonts: 'heritage', ornament: 'peacock', dress: { edge: 'zariBand', frame: 'niche' }, pattern: 'none',
     hero: 'peacock', footer: 'skyline', timeline: 'cards', couple: 'portraits', gallery: 'mosaic', countdown: 'flip', invocation: INVOCATION.marathi,
-  },
-  {
-    key: 'bandhani-bliss', name: 'Bandhani Bliss', category: 'Wedding', style: 'Festive', tier: 'PREMIUM',
-    description: 'Bandhani pink and haldi orange, marigold torans and confetti bands for vibrant Gujarati and garba-filled weddings.',
-    tags: ['gujarati', 'festive'], eventTypes: W, layout: 'wedding',
-    colors: palette('#be185d', '#ea580c', '#fde047', '#fff7f9', '#ffeef3', '#3a0f22', '#835469'),
-    look: 'celebration', effect: 'confetti', heroTone: 'dark', fonts: 'desi', ornament: 'paisley', pattern: 'dots',
-    hero: 'toran', footer: 'blessing', timeline: 'tickets', couple: 'flip', gallery: 'mosaic', invocation: INVOCATION.gujarati,
   },
   {
     key: 'chapel-vows', name: 'Chapel Vows', category: 'Wedding', style: 'Floral', tier: 'PREMIUM',
@@ -278,14 +272,7 @@ const SPECS: WebsiteSpec[] = [
     look: 'modern', fonts: 'modern', ornament: 'geometric', pattern: 'none', hero: 'minimal', footer: 'default', timeline: 'tiles',
   },
   {
-    key: 'satyanarayan-katha', name: 'Satyanarayan Katha', category: 'Puja', style: 'Traditional', tier: 'PREMIUM',
-    description: 'Lotus blooms and floating diyas on still water, in saffron and deep red for Satyanarayan Katha and home pujas.',
-    tags: ['puja', 'hindu', 'religious'], eventTypes: ['RELIGIOUS'], layout: 'religious',
-    colors: palette('#991b1b', '#2a7f86', '#fcd34d', '#fffaf1', '#fdefd8', '#351410', '#7f5a4d'),
-    look: 'heritage', effect: 'petals', fonts: 'heritage', ornament: 'lotus', pattern: 'none', hero: 'lotus', footer: 'skyline', timeline: 'diya', invocation: INVOCATION.hindu,
-  },
-  {
-    key: 'gurpurab-langar', name: 'Gurpurab Sewa', category: 'Religious', style: 'Traditional', tier: 'FREE',
+    key: 'gurpurab-langar', name: 'Gurpurab Sewa', category: 'Puja & Ceremonies', style: 'Traditional', tier: 'FREE',
     description: 'Golden domes over the sarovar in kesari and blue for Akhand Path, Sukhmani Sahib path and Gurpurab langar.',
     tags: ['sikh', 'religious'], eventTypes: ['RELIGIOUS'], layout: 'religious',
     colors: palette('#1e3a8a', '#ea8a00', '#fde68a', '#fffaf2', '#fff1dc', '#172033', '#5b6478'),
@@ -366,6 +353,8 @@ const SPECS: WebsiteSpec[] = [
 export const RETIRED_TEMPLATE_KEYS: readonly string[] = [
   // Card designs that were another design's colourway (their colours are its presets now).
   ...Object.keys(LOOKALIKES),
+  // Websites with another's hero scene (their colours are its presets now).
+  ...Object.keys(RETIRED_WEBSITES),
   'walima-nights',
   'phulkari-phere',
   'heritage-haveli',
@@ -378,6 +367,14 @@ export const RETIRED_TEMPLATE_KEYS: readonly string[] = [
   // Videos
   'crest-and-crown-video',
 ];
+
+/**
+ * Where a retired template's link leads now: the template kept in its place
+ * (lookalikes.ts). The public template API answers a retired key with it
+ * (TEMPLATE_MOVED), so old links land on the design that replaced it. Keys
+ * retired before lookalikes had keepers (listed above by key) have none.
+ */
+export const TEMPLATE_MOVED_TO: Readonly<Record<string, string>> = { ...LOOKALIKES, ...RETIRED_WEBSITES };
 
 /** Flagships first (their order above), then the rest of the Signature collection. */
 export const WEBSITE_TEMPLATES: CatalogEntry[] = [...SPECS, ...SIGNATURE_SPECS].map((spec, i) => website(spec, i));

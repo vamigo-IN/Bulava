@@ -30,7 +30,7 @@ export type {
   StageSetFactory,
   Vec3,
 } from './types';
-export { back, billboard, ceiling, fadesNear, floor, hang, lightDiscs, MIRROR, PIECE_ORIGIN, PLANE_GAP, pieceDistance, propCorners, propTransform, sky, SKY_BOX, spriteCount, wall, type PropGeometry } from './planes';
+export { back, billboard, ceiling, fadesNear, floor, hang, LIGHT_LIFT, lightDiscs, lightTransform, MIRROR, PIECE_ORIGIN, PLANE_GAP, pieceDistance, propCorners, propTransform, sky, SKY_BOX, spriteCount, wall, type PropGeometry } from './planes';
 export { cameraMoveToShot, cubicBezier, DEFAULT_POSES, easeCamera, lensStyle, lerpPose, offsetPose, poseKey, posesOf, poseTransform, shotPose, tri, WORLD_ORIGIN } from './camera';
 export {
   anchorDistance,
@@ -41,6 +41,7 @@ export {
   glowAt,
   lensMatrix,
   lightBox,
+  lightCap,
   matrixOf,
   nearestPropDistance,
   nearFadeAt,
@@ -49,6 +50,7 @@ export {
   pieceMatrix,
   pixelBudget,
   placementOf,
+  planeCap,
   polygonArea,
   projectPiece,
   projectPoint,
@@ -77,18 +79,19 @@ export {
   BUILD_START,
   BUILD_TABLE,
   buildAt,
-  buildCss,
   buildDelay,
+  buildKeyframes,
+  cssKey,
   MOTION_KINDS,
   MOTION_TABLE,
   motionAmp,
   motionAt,
-  motionCss,
-  motionStyle,
+  motionKeyframes,
   type MotionChannel,
   type MotionDef,
   type MotionStop,
   type MotionValue,
+  type WebKeyframes,
 } from './motion';
 export { filmParticleCount, placeParticles, type Particle, type ParticleEffect } from './particles';
 export { buildDelays, dollyOf, PARTICLE_HAZE_STEP, seedOf, STAGE_TEXT_SHADOW, stagePoseData, stageScrim, stageVeil, StageView, type PieceOverride, type StageMode, type StageViewProps } from './view';

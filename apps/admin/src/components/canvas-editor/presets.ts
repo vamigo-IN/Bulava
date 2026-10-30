@@ -1,5 +1,6 @@
 import { FRAME_SIZED, ILLUSTRATION_ASPECT } from '@bulava/template-engine';
-import { ILLUSTRATIONS, type Artboard, type ArtboardInput, type ColorRef, type IconName, type IllustrationName, type LayerInput, type OrnamentLayerName, type SceneLayer, type SHAPES } from '@bulava/template-schema';
+import { ILLUSTRATIONS, type Artboard, type ArtboardInput, type ColorRef, type IconName, type IllustrationName, type LayerInput, type OrnamentLayerName, type SceneLayer, type SHAPES, type StageNameValue } from '@bulava/template-schema';
+import { t } from '@/lib/i18n';
 
 /**
  * Starting points for new layers: each lands centred on the artboard at a size
@@ -13,7 +14,43 @@ export type LayerPreset =
   | { group: 'ornament'; key: OrnamentLayerName }
   | { group: 'scene'; key: SceneLayer['scene'] }
   | { group: 'icon'; key: IconName }
-  | { group: 'widget'; key: 'countdown' | 'button' | 'details' };
+  | { group: 'widget'; key: 'countdown' | 'button' | 'details' }
+  /** A card's stage backdrop: the template's own Signature 3D set (cards only; the Studio puts it under everything). */
+  | { group: 'stage'; key: StageNameValue }
+  /** A sheet of paper (the paper layer): card stock, a deckled sheet, vellum, die-cuts, lace, a pocket, paper-cut hills. */
+  | { group: 'paper'; key: PaperPresetKey };
+
+export const PAPER_PRESETS = ['stock', 'deckle', 'vellum', 'arch', 'lasercut', 'pocket', 'hills'] as const;
+export type PaperPresetKey = (typeof PAPER_PRESETS)[number];
+
+/** A paper starting point at a board's size (phone units scaled by `u`): the Elements panel's tiles draw the same sheets. */
+export function paperPreset(key: PaperPresetKey, board: Pick<Artboard, 'width' | 'height'>, u: (n: number) => number): Omit<Extract<LayerInput, { kind: 'paper' }>, 'id'> {
+  switch (key) {
+    case 'deckle':
+      return { kind: 'paper', frame: centred(board, u(320), u(460)), edge: 'deckle', grain: 0.5, elevation: 2 };
+    case 'vellum':
+      return { kind: 'paper', frame: centred(board, u(300), u(420)), translucency: 0.5, elevation: 1 };
+    case 'arch':
+      return { kind: 'paper', frame: centred(board, u(260), u(380)), outline: 'arch', gild: 'secondary', elevation: 2 };
+    case 'lasercut':
+      // Over the whole board: the words below show through its window.
+      return {
+        kind: 'paper',
+        frame: { x: 0, y: 0, w: board.width, h: board.height },
+        fill: { type: 'gradient', gradient: { from: 'primary', to: 'accent', angle: 160 } },
+        window: { shape: 'mehrab', x: 18, y: 19, w: 64, h: 64 },
+        lace: { pattern: 'girih', size: Math.min(80, u(22)), rim: Math.min(80, u(16)) },
+        elevation: 2,
+        gild: 'secondary',
+      };
+    case 'pocket':
+      return { kind: 'paper', frame: { x: 0, y: board.height - u(272), w: board.width, h: u(272) }, fill: { type: 'color', color: 'primary' }, edge: 'scallop', elevation: 2, gild: 'secondary' };
+    case 'hills':
+      return { kind: 'paper', frame: { x: 0, y: board.height - u(234), w: board.width, h: u(234) }, outline: 'hills', fill: { type: 'gradient', gradient: { from: 'secondary', to: 'accent', angle: 180 } }, elevation: 2 };
+    default:
+      return { kind: 'paper', frame: centred(board, u(300), u(420)), fill: { type: 'color', color: 'surface' }, radius: u(6), elevation: 1 };
+  }
+}
 
 let counter = 0;
 export function layerId(prefix: string, taken: Set<string>): string {
@@ -82,6 +119,26 @@ export function illustrationTint(name: IllustrationName): ColorRef {
     peonyCorner: '#8a9a6b',
     roseVine: '#7c8f6a',
     domedHall: '#8c6a44',
+    wcEucalyptus: '#7f9a90',
+    wcLilySpray: '#5f8a5a',
+    wcRoseSpray: '#6b8f6e',
+    wcMarigoldSpray: '#4f7a3a',
+    wcPoinsettia: '#2f5a3a',
+    wcWash: 'accent',
+    gulalSplash: 'primary',
+    tassel: 'primary',
+    scrollRods: '#7a4a22',
+    palmLeaf: '#d9b97a',
+    envelopeBack: 'surface',
+    envelopeFront: 'surface',
+    mirrorBorder: 'primary',
+    gotaBorder: 'primary',
+    bangles: 'primary',
+    jodaMaach: 'primary',
+    patang: 'primary',
+    doveOlive: 'secondary',
+    baptismShell: 'secondary',
+    mehendiLace: '#8a3a17',
   };
   return tints[name] ?? 'secondary';
 }
@@ -154,6 +211,11 @@ export function newLayer(preset: LayerPreset, board: Pick<Artboard, 'width' | 'h
     }
     case 'icon':
       return { id: layerId(preset.key, taken), kind: 'icon', icon: preset.key, frame: centred(board, u(44), u(44)), color: 'primary', circle: 'accent' };
+    case 'paper':
+      return { id: layerId(preset.key === 'lasercut' ? 'lace' : 'paper', taken), name: t(`design.paper.${preset.key}`), ...paperPreset(preset.key, board, u) };
+    case 'stage':
+      // The whole card, at the set's rest pose, under its words veil (one per card, still and opaque: stageBackdropIssues).
+      return { id: layerId('stage', taken), name: t('design.stage.title'), kind: 'stage', stage: preset.key, pose: 'rest', veil: true, frame: { x: 0, y: 0, w: board.width, h: board.height } };
     case 'widget': {
       const id = layerId(preset.key, taken);
       if (preset.key === 'countdown') return { id, kind: 'widget', frame: centred(board, u(330), u(76)), widget: { type: 'countdown', variant: 'boxes', size: u(24), color: 'primary', labelColor: 'muted', boxColor: 'surface', font: 'heading' } };

@@ -58,7 +58,7 @@ function Chips({ label, options, filter, current, basePath }: { label: string; o
   return (
     // On phones each group is one row that scrolls sideways (room below for the chips' shadows);
     // wider screens wrap and centre it.
-    <nav aria-label={label} data-lenis-prevent className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-1 pb-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:justify-center sm:overflow-visible sm:p-0">
+    <nav aria-label={label} className="-mx-4 flex gap-2 overflow-x-auto px-4 pt-1 pb-4 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:justify-center sm:overflow-visible sm:p-0">
       {options.map((o) => (
         <TrackedLink
           key={o.value}

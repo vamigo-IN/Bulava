@@ -36,7 +36,7 @@ function editorHref(kind: Kind, key: string, event: string): string {
 function fits(kind: Kind, tpl: TemplateSummary): boolean {
   if (tpl.tags.includes('blank')) return false;
   if (kind === 'video') return tpl.outputs.includes('VIDEO');
-  if (kind === 'card') return tpl.outputs.includes('WEBSITE') && tpl.preview?.heroSection === 'canvas';
+  if (kind === 'card') return tpl.outputs.includes('WEBSITE') && (tpl.preview?.card ?? tpl.preview?.heroSection === 'canvas');
   return tpl.outputs.includes('WEBSITE');
 }
 

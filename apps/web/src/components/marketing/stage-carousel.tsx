@@ -19,28 +19,58 @@ export interface StageItem {
 const SCREEN_W = 236;
 const SCREEN_H = 420;
 
+/** A doorway's pose for its distance from the centre (in card widths). */
+function pose(offset: number) {
+  const d = Math.max(-2.5, Math.min(2.5, offset));
+  const near = Math.abs(d);
+  // Neighbours turn toward the middle, like the walls of a hall you are walking down. The perspective is the card's
+  // own (a strip's `perspective` would not reach through the <li>, and drew the turn flat).
+  return {
+    transform: `perspective(1200px) rotateY(${-d * 34}deg) translateZ(${-near * 110}px) scale(${1 - Math.min(0.16, near * 0.06)})`,
+    opacity: String(1 - Math.min(0.55, near * 0.22)),
+  };
+}
+
 /**
  * The Signature 3D templates as doorways down a corridor: the centred one faces
  * the viewer under a pool of light and its picture steps toward you; the others
  * turn in like the walls of a hall. A native scroll-snap strip (touch, trackpad
  * and keyboard as usual); the pose comes from each card's distance to the centre,
- * kept in step as the strip scrolls, and reduced motion keeps every card flat
+ * written to the doorways as the strip scrolls, and reduced motion keeps every card flat
  * (only the neighbours dim) and the strip where the visitor left it.
  */
 export function StageCarousel({ items, labels }: { items: StageItem[]; labels: { list: string; badge: string; demo: string; previous: string; next: string } }) {
   const track = useRef<HTMLUListElement>(null);
-  const [offsets, setOffsets] = useState<number[]>(() => items.map((_, i) => i));
+  const [centred, setCentred] = useState(0);
 
   useEffect(() => {
     const el = track.current;
     if (!el) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let frame = 0;
+    // One animation frame per scrolled frame: the poses go straight to the doorways (no React render, no
+    // transition to restart); React hears only which doorway is centred (its light and its button).
     const measure = () => {
       frame = 0;
       const center = el.scrollLeft + el.clientWidth / 2;
-      const cards = Array.from(el.children) as HTMLElement[];
-      setOffsets(cards.map((c) => (c.offsetLeft + c.offsetWidth / 2 - center) / c.offsetWidth));
+      let best = 0;
+      let bestNear = Number.POSITIVE_INFINITY;
+      Array.from(el.children).forEach((child, i) => {
+        const card = child as HTMLElement;
+        const offset = (card.offsetLeft + card.offsetWidth / 2 - center) / card.offsetWidth;
+        const inner = card.firstElementChild as HTMLElement | null;
+        if (inner) {
+          const { transform, opacity } = pose(offset);
+          // Reduced motion: flat, only dimmed (an inline transform would outrank motion-reduce:transform-none).
+          inner.style.transform = reduced ? 'none' : transform;
+          inner.style.opacity = opacity;
+        }
+        if (Math.abs(offset) < bestNear) {
+          bestNear = Math.abs(offset);
+          best = i;
+        }
+      });
+      setCentred(bestNear < 0.3 ? best : -1);
     };
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure);
@@ -72,29 +102,21 @@ export function StageCarousel({ items, labels }: { items: StageItem[]; labels: {
       {/* The pool of light the centred doorway stands in. */}
       <div aria-hidden="true" className="pointer-events-none absolute top-0 left-1/2 h-[560px] w-[560px] -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.85),rgba(233,200,127,0.3)_55%,transparent)]" />
 
-      <ul ref={track} data-lenis-prevent aria-label={labels.list} className="relative flex snap-x snap-mandatory gap-7 overflow-x-auto px-[calc(50%-128px)] pt-8 pb-12 [scrollbar-width:none]">
+      <ul ref={track} aria-label={labels.list} className="relative flex snap-x snap-mandatory gap-7 overflow-x-auto px-[calc(50%-128px)] pt-8 pb-12 [scrollbar-width:none]">
         {items.map((item, i) => {
-          const d = Math.max(-2.5, Math.min(2.5, offsets[i] ?? 0));
-          const near = Math.abs(d);
-          const centred = near < 0.3;
+          const centredHere = i === centred;
           return (
             <li key={item.key} className="w-[256px] shrink-0 snap-center">
-              <div
-                className="flex flex-col items-center transition-[transform,opacity] duration-500 ease-out [transform-style:preserve-3d] motion-reduce:transform-none"
-                style={{
-                  // Neighbours turn toward the middle, like the walls of a hall you are walking down. The perspective is
-                  // the card's own (a strip's `perspective` would not reach through the <li>, and drew the turn flat).
-                  transform: `perspective(1200px) rotateY(${-d * 34}deg) translateZ(${-near * 110}px) scale(${1 - Math.min(0.16, near * 0.06)})`,
-                  opacity: 1 - Math.min(0.55, near * 0.22),
-                }}
-              >
+              {/* The server draws the first doorway centred; the strip then poses every doorway itself. */}
+              <div className="flex flex-col items-center [transform-style:preserve-3d] motion-reduce:transform-none" style={pose(i)}>
                 <Link
                   href={`/templates/${item.key}`}
+                  prefetch={false}
                   data-cursor="view"
                   aria-label={item.name}
                   className={cn(
                     'clay group/door relative block rounded-t-[112px] rounded-b-[1.75rem] p-2.5 transition-shadow duration-500',
-                    centred ? 'shadow-[0_38px_70px_-28px_rgba(122,29,39,0.55)]' : 'shadow-[0_24px_50px_-26px_rgba(70,40,26,0.5)]',
+                    centredHere ? 'shadow-[0_38px_70px_-28px_rgba(122,29,39,0.55)]' : 'shadow-[0_24px_50px_-26px_rgba(70,40,26,0.5)]',
                   )}
                 >
                   <div className="relative overflow-hidden rounded-t-[104px] rounded-b-[1.35rem] bg-gold-100 shadow-clay-inset" style={{ width: SCREEN_W, height: SCREEN_H }}>
@@ -106,7 +128,7 @@ export function StageCarousel({ items, labels }: { items: StageItem[]; labels: {
                         height={SCREEN_H}
                         loading="lazy"
                         decoding="async"
-                        className={cn('block size-full object-cover object-top transition-[scale] duration-700 ease-out group-hover/door:scale-[1.06] motion-reduce:transition-none', centred && 'scale-[1.03]')}
+                        className={cn('block size-full object-cover object-top transition-[scale] duration-700 ease-out group-hover/door:scale-[1.06] motion-reduce:transition-none', centredHere && 'scale-[1.03]')}
                       />
                     ) : (
                       <Doorway item={item} />
@@ -121,7 +143,7 @@ export function StageCarousel({ items, labels }: { items: StageItem[]; labels: {
                 </Link>
                 <p className="mt-8 font-display text-2xl text-ink">{item.name}</p>
                 {item.blurb ? <p className="mt-1 line-clamp-2 max-w-[250px] text-center text-sm text-stone-600">{item.blurb}</p> : null}
-                <Link href={`/templates/${item.key}/demo`} className={cn('mt-5 min-h-11 rounded-xl px-5 text-sm', centred ? 'btn-3d' : 'btn-3d btn-3d-light')}>
+                <Link href={`/templates/${item.key}/demo`} prefetch={false} className={cn('mt-5 min-h-11 rounded-xl px-5 text-sm', centredHere ? 'btn-3d' : 'btn-3d btn-3d-light')}>
                   <Play aria-hidden className="size-3.5 fill-current" />
                   {labels.demo}
                 </Link>

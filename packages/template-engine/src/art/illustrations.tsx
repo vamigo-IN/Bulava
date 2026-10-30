@@ -16,6 +16,8 @@ import { ChhatriArt, FloralStrand, FlowerBed, MandapCanopy, PalaceArcade, Palace
 import { GardenArch, SwanPair } from './illustrations-garden';
 import { DomedHall } from './garden-hall';
 import { Peony, PeonyBouquet, PeonyCorner, RoseVine } from './garden-flowers';
+import { GulalSplash, WcEucalyptus, WcLilySpray, WcMarigoldSpray, WcPoinsettia, WcRoseSpray, WcWash } from './illustrations-watercolor';
+import { BaptismShell, Bangles, DoveOlive, EnvelopeBack, EnvelopeFront, GotaBorder, JodaMaach, MehendiLace, MirrorBorder, PalmLeaf, Patang, ScrollRods, Tassel } from './illustrations-press';
 import {
   BananaPlantArt,
   CandelabraArt,
@@ -156,10 +158,30 @@ const COMPONENTS: Record<IllustrationName, (props: IllustrationProps) => ReactNo
   peonyCorner: PeonyCorner,
   roseVine: RoseVine,
   domedHall: DomedHall,
+  wcEucalyptus: WcEucalyptus,
+  wcLilySpray: WcLilySpray,
+  wcRoseSpray: WcRoseSpray,
+  wcMarigoldSpray: WcMarigoldSpray,
+  wcPoinsettia: WcPoinsettia,
+  wcWash: WcWash,
+  gulalSplash: GulalSplash,
+  tassel: Tassel,
+  scrollRods: ScrollRods,
+  palmLeaf: PalmLeaf,
+  envelopeBack: EnvelopeBack,
+  envelopeFront: EnvelopeFront,
+  mirrorBorder: MirrorBorder,
+  gotaBorder: GotaBorder,
+  bangles: Bangles,
+  jodaMaach: JodaMaach,
+  patang: Patang,
+  doveOlive: DoveOlive,
+  baptismShell: BaptismShell,
+  mehendiLace: MehendiLace,
 };
 
 /** Drawn to the layer's own size (frames, garlands, strings); the others keep their proportions inside it. */
-export const FRAME_SIZED: ReadonlySet<IllustrationName> = new Set<IllustrationName>(['ornateFrame', 'floralGarland', 'jasmineStrand', 'bunting', 'fairyLights', 'hairlineFrame', 'goldVine', 'sparkles', 'zariBand', 'mihrab', 'phulkari', 'marigoldSwag', 'decoFrame', 'laalPaar', 'ghungroo', 'zipper', 'satinRibbon', 'palaceArcade', 'flowerBed', 'floralStrand']);
+export const FRAME_SIZED: ReadonlySet<IllustrationName> = new Set<IllustrationName>(['ornateFrame', 'floralGarland', 'jasmineStrand', 'bunting', 'fairyLights', 'hairlineFrame', 'goldVine', 'sparkles', 'zariBand', 'mihrab', 'phulkari', 'marigoldSwag', 'decoFrame', 'laalPaar', 'ghungroo', 'zipper', 'satinRibbon', 'palaceArcade', 'flowerBed', 'floralStrand', 'wcWash', 'gulalSplash', 'scrollRods', 'palmLeaf', 'envelopeBack', 'envelopeFront', 'mirrorBorder', 'gotaBorder', 'mehendiLace']);
 
 /** Width ÷ height of each illustration as drawn (new layers in the editor start at it). */
 export const ILLUSTRATION_ASPECT: Record<IllustrationName, number> = {
@@ -282,6 +304,26 @@ export const ILLUSTRATION_ASPECT: Record<IllustrationName, number> = {
   peonyCorner: 220 / 330,
   roseVine: 276 / 363,
   domedHall: 380 / 253,
+  wcEucalyptus: 260 / 300,
+  wcLilySpray: 240 / 300,
+  wcRoseSpray: 320 / 270,
+  wcMarigoldSpray: 300 / 250,
+  wcPoinsettia: 1,
+  wcWash: 390 / 424,
+  gulalSplash: 390 / 300,
+  tassel: 60 / 200,
+  scrollRods: 346 / 46,
+  palmLeaf: 330 / 170,
+  envelopeBack: 362 / 470,
+  envelopeFront: 362 / 300,
+  mirrorBorder: 8,
+  gotaBorder: 10,
+  bangles: 1.4,
+  jodaMaach: 2,
+  patang: 0.7,
+  doveOlive: 1.3,
+  baptismShell: 1,
+  mehendiLace: 300 / 420,
 };
 
 export { JAALI_ARCH_OPENING, LANCET_OPENING } from './illustrations-sacred';

@@ -7,11 +7,13 @@ import { CELEBRATION_THEMES } from './themes-celebrations';
 import { FAITH_THEMES } from './themes-faith';
 import { FAMILY_THEMES } from './themes-family';
 import { HOME_THEMES } from './themes-home';
+import { PRESS_LIFE_THEMES } from './themes-press-life';
+import { PRESS_WEDDING_THEMES } from './themes-press-wedding';
 import { WEDDING_THEMES } from './themes-wedding';
 
 /** A theme of one faith carries that faith's emblem in its kit, for the compositions to crown their openings with (faith.ts). */
 function withEmblem(theme: Theme): Theme {
-  const emblem = emblemFor({ tags: theme.tags, category: OCCASIONS[theme.occasion].category });
+  const emblem = emblemFor({ tags: theme.tags, category: theme.category ?? OCCASIONS[theme.occasion].category });
   return emblem ? { ...theme, kit: { ...theme.kit, emblem } } : theme;
 }
 
@@ -19,7 +21,7 @@ function withEmblem(theme: Theme): Theme {
  * The factory's collection (docs/templates.md#template-factory): every theme a
  * designer has art-directed, each laid out in the compositions that suit it.
  */
-export const THEMES: Theme[] = [...WEDDING_THEMES, ...FAITH_THEMES, ...CELEBRATION_THEMES, ...BIRTHDAY_THEMES, ...FAMILY_THEMES, ...HOME_THEMES].map(withEmblem);
+export const THEMES: Theme[] = [...WEDDING_THEMES, ...FAITH_THEMES, ...CELEBRATION_THEMES, ...BIRTHDAY_THEMES, ...FAMILY_THEMES, ...HOME_THEMES, ...PRESS_WEDDING_THEMES, ...PRESS_LIFE_THEMES].map(withEmblem);
 
 /**
  * The templates, ordered so a gallery's first page shows one design from every

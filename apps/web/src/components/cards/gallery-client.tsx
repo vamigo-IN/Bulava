@@ -3,7 +3,6 @@
 import { GalleryVerticalEnd, History, Receipt } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState, type ReactNode } from 'react';
-import { useOptionalT } from '@/lib/i18n';
 import { recentCards, storedOrders, type StoredOrder } from '@/lib/card-store';
 import { useSession } from '@/lib/session';
 
@@ -13,8 +12,10 @@ import { useSession } from '@/lib/session';
  */
 export function CardTemplateLink({ href, templateKey, category, className, ariaLabel, children }: { href: string; templateKey: string; category: string; className?: string; ariaLabel?: string; children: ReactNode }) {
   return (
+    // Not prefetched: a gallery of card editors made every visit fetch (and evaluate) the editor's code.
     <Link
       href={href}
+      prefetch={false}
       className={className}
       aria-label={ariaLabel}
       onClick={() => {
@@ -36,9 +37,16 @@ export function CardTemplateLink({ href, templateKey, category, className, ariaL
   );
 }
 
+/** RecentCards' words, translated by the page (the catalogs stay out of the gallery's scripts). */
+export interface RecentCardsLabels {
+  myCards: string;
+  continue: string;
+  purchases: string;
+  findPurchase: string;
+}
+
 /** Cards started and bought on this device: pick up where you left off, or open a purchase again. */
-export function RecentCards() {
-  const t = useOptionalT();
+export function RecentCards({ labels }: { labels: RecentCardsLabels }) {
   const [recent, setRecent] = useState<Array<{ templateKey: string; templateName: string; savedAt: number }>>([]);
   const [orders, setOrders] = useState<StoredOrder[]>([]);
   // Signed in, every card saved in the account is one tap away, from any device (ADR-077).
@@ -53,13 +61,13 @@ export function RecentCards() {
       {signedIn ? (
         <Link href="/dashboard/cards" className="clay flex min-h-12 items-center justify-center gap-2 rounded-3xl px-4 text-sm font-semibold text-brand-700 hover:text-brand-800 sm:col-span-2">
           <GalleryVerticalEnd aria-hidden className="size-4" />
-          {t('dash.nav.myCards')}
+          {labels.myCards}
         </Link>
       ) : null}
       {recent.length ? (
         <div className="clay rounded-3xl p-4">
           <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <History aria-hidden className="size-4 text-brand-700" /> {t('cards.gallery.continue')}
+            <History aria-hidden className="size-4 text-brand-700" /> {labels.continue}
           </p>
           <ul className="mt-2 space-y-1">
             {recent.map((r) => (
@@ -75,7 +83,7 @@ export function RecentCards() {
       {orders.length ? (
         <div className="clay rounded-3xl p-4">
           <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-            <Receipt aria-hidden className="size-4 text-brand-700" /> {t('cards.gallery.purchases')}
+            <Receipt aria-hidden className="size-4 text-brand-700" /> {labels.purchases}
           </p>
           <ul className="mt-2 space-y-1">
             {orders.map((o) => (
@@ -88,7 +96,7 @@ export function RecentCards() {
             ))}
           </ul>
           <Link href="/cards/recover" className="mt-1 inline-block px-2 text-xs font-semibold text-stone-600 hover:underline">
-            {t('cards.gallery.findPurchase')}
+            {labels.findPurchase}
           </Link>
         </div>
       ) : null}

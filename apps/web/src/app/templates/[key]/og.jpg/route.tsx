@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 import { createTranslator } from '@bulava/localization';
-import { getTemplate } from '@/lib/server-api';
+import { getTemplate, templateMovedTo } from '@/lib/server-api';
 import { asJpeg, previewAsJpeg } from '@/lib/share-image';
 import { getSiteConfig } from '@/lib/site-config';
 import { cardPreview, posterPreview } from '@/lib/template-previews';
@@ -20,12 +20,16 @@ function tint(hex: string | undefined, amount: number, fallback: string): string
  * The share image of a template page (WhatsApp, Instagram, Facebook and X previews): the design
  * itself in a phone, its name and occasion on a stage tinted with its own colours, at the size
  * link previews show large (1200 × 630). A template without a pre-rendered preview, or a server
- * without sharp, gets the same card without the phone; an unknown key gets the site's image.
+ * without sharp, gets the same card without the phone; a retired lookalike's key leads on (308) to
+ * the image of the template kept in its place (ADR-084); an unknown key gets the site's image.
  */
 export async function GET(request: Request, { params }: { params: Promise<{ key: string }> }): Promise<Response> {
   const { key } = await params;
   const [tpl, { site }] = await Promise.all([getTemplate(key), getSiteConfig()]);
-  if (!tpl) return Response.redirect(new URL('/og.png', request.url), 302);
+  if (!tpl) {
+    const moved = await templateMovedTo(key);
+    return Response.redirect(new URL(moved ? `/templates/${moved}/og.jpg` : '/og.png', request.url), moved ? 308 : 302);
+  }
   const colors = tpl.preview?.colors ?? tpl.definition?.theme.colors ?? null;
   const video = !tpl.outputs.includes('WEBSITE');
   const source = video ? posterPreview(tpl.key) : cardPreview(tpl.key);

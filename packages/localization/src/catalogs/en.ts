@@ -320,6 +320,7 @@ const core = {
   'template.mundan': 'Mundan ceremony',
   'template.puja': 'With divine blessings',
   'template.blessings': 'Your presence and blessings are requested',
+  'template.card.reply': 'Kindly reply to the family',
   'template.rsvp.accept': 'Accept',
   'template.rsvp.decline': 'Decline',
   // The Royal Heirloom's sections (heirloom look): headings, buttons, the page menu and share links.
@@ -613,6 +614,7 @@ const core = {
   'error.OFFER_NOT_AVAILABLE': 'This offer is for your first plan. Unlock more from the plan you have.',
   'error.SLUG_TAKEN': 'This link is taken. Try another.',
   'error.EVENT_MOVED': 'This invitation has a new link.',
+  'error.TEMPLATE_MOVED': 'This design is now part of another template.',
   'error.RSVP_NOT_TAKEN': 'This invitation does not take replies online. Please reply to your host directly.',
   'error.PAYMENTS_UNAVAILABLE': 'Online payment is not available right now. Please try again in a little while.',
   'error.PAYMENT_VERIFICATION_FAILED': 'We could not confirm this payment yet. If money left your account, it will be confirmed or refunded automatically.',

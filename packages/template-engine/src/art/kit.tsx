@@ -1,7 +1,7 @@
 import { useId, type CSSProperties } from 'react';
 import type { ThemeColors } from '@bulava/template-schema';
 import { mix } from '../theme';
-import { r2 } from './motifs';
+import { r2, rand } from './motifs';
 
 /**
  * Shared pieces for the full-colour illustrations (illustrations-*.tsx): colour
@@ -60,6 +60,23 @@ export function metalStops(base: string, foil = true): Array<[number, string]> {
 /** Foil as a CSS background (text is painted with it through background-clip). */
 export function foilCss(base: string, angle = 100): string {
   return `linear-gradient(${angle}deg, ${metalStops(base).map(([o, c]) => `${c} ${Math.round(o * 100)}%`).join(', ')})`;
+}
+
+/** A sheen over foil (docs/cards.md, `sheen`): a narrow band of light and a fainter second one, layered over foilCss. */
+export const SHEEN_CSS = 'linear-gradient(100deg, transparent 42%, rgba(255, 255, 255, 0.72) 46%, rgba(255, 255, 255, 0.72) 48%, transparent 52%, transparent 70%, rgba(255, 255, 255, 0.24) 72%, transparent 74%)';
+
+/** metalStops with the sheen's band of light (a line ornament's foil gradient). */
+export function sheenStops(base: string): Array<[number, string]> {
+  const b = hex(base);
+  const band: Array<[number, string]> = [
+    [0.44, tint(b, 0.5)],
+    [0.46, tint(b, 0.9)],
+    [0.48, tint(b, 0.9)],
+    [0.71, tint(b, 0.1)],
+    [0.72, tint(b, 0.5)],
+    [0.73, tint(b, 0.1)],
+  ];
+  return [...metalStops(b), ...band].sort((x, y) => x[0] - y[0]);
 }
 
 /**
@@ -187,4 +204,75 @@ export const NATURE = {
   skinShade: '#e2ad84',
   ivory: '#fffaf0',
   pearl: '#fdf8ee',
+  /** Real flowers' own colours (the watercolour and press art). */
+  lilyCream: '#efe3c4',
+  pollen: '#d98b1f',
+  roseBlush: '#f2c4c8',
+  rose: '#e08a98',
+  roseDeep: '#b94a62',
+  marigold: '#ef8a17',
+  marigoldLight: '#f7b733',
+  marigoldDeep: '#c2560c',
+  poinsettia: '#c41e2a',
+  poinsettiaDeep: '#8c1220',
+  berry: '#b3121b',
+  thread: '#b3261e',
 } as const;
+
+/** cos and sin of 22.5° without trigonometry. */
+const C225 = Math.sqrt(2 + Math.SQRT2) / 2;
+const S225 = Math.sqrt(2 - Math.SQRT2) / 2;
+/** Unit directions at every 22.5° from +x, clockwise on screen (radial motifs, blobs, lace). */
+export const RAYS16: ReadonlyArray<readonly [number, number]> = [
+  [1, 0],
+  [C225, S225],
+  [Math.SQRT1_2, Math.SQRT1_2],
+  [S225, C225],
+  [0, 1],
+  [-S225, C225],
+  [-Math.SQRT1_2, Math.SQRT1_2],
+  [-C225, S225],
+  [-1, 0],
+  [-C225, -S225],
+  [-Math.SQRT1_2, -Math.SQRT1_2],
+  [-S225, -C225],
+  [0, -1],
+  [S225, -C225],
+  [Math.SQRT1_2, -Math.SQRT1_2],
+  [C225, -S225],
+];
+
+/** A smooth closed path through points (Catmull-Rom as cubic Béziers). */
+export function smoothClosed(points: ReadonlyArray<readonly [number, number]>): string {
+  const n = points.length;
+  const at = (i: number) => points[((i % n) + n) % n]!;
+  let d = `M${r2(at(0)[0])} ${r2(at(0)[1])}`;
+  for (let i = 0; i < n; i++) {
+    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    d += `C${r2(p1[0] + (p2[0] - p0[0]) / 6)} ${r2(p1[1] + (p2[1] - p0[1]) / 6)} ${r2(p2[0] - (p3[0] - p1[0]) / 6)} ${r2(p2[1] - (p3[1] - p1[1]) / 6)} ${r2(p2[0])} ${r2(p2[1])}`;
+  }
+  return `${d}Z`;
+}
+
+/** A soft irregular blob round (cx, cy): sixteen radii jittered by `jitter` (seeded), smoothed. */
+export function blobPath(cx: number, cy: number, rx: number, ry: number, jitter: number, salt: number): string {
+  return smoothClosed(RAYS16.map(([dx, dy], i) => [cx + dx * rx * (1 - jitter + 2 * jitter * rand(i, salt)), cy + dy * ry * (1 - jitter + 2 * jitter * rand(i + 16, salt))] as const));
+}
+
+/** A pointed leaf or petal from the origin up to (0, -length), `half` wide each side at its widest. */
+export const lensPath = (length: number, half: number, belly = 0.32) =>
+  `M0 0C${r2(-half * 1.33)} ${r2(-length * belly)} ${r2(-half * 1.2)} ${r2(-length * 0.78)} 0 ${r2(-length)}C${r2(half * 1.2)} ${r2(-length * 0.78)} ${r2(half * 1.33)} ${r2(-length * belly)} 0 0Z`;
+
+/**
+ * Wet watercolour edges (one filter per piece): the paint's outline wanders a little and softens, as a wash
+ * does on cotton paper.
+ */
+export function WetEdges({ id, scale = 5, blur = 0.4, seed = 3, frequency = 0.035 }: { id: string; scale?: number; blur?: number; seed?: number; frequency?: number }) {
+  return (
+    <filter id={id} x="-15%" y="-15%" width="130%" height="130%">
+      <feTurbulence type="fractalNoise" baseFrequency={frequency} numOctaves={2} seed={seed} result="n" />
+      <feDisplacementMap in="SourceGraphic" in2="n" scale={scale} xChannelSelector="R" yChannelSelector="G" result="d" />
+      <feGaussianBlur in="d" stdDeviation={blur} />
+    </filter>
+  );
+}
