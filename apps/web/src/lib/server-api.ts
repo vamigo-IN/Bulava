@@ -4,6 +4,16 @@ import type { PublicShowcase, PublicSitePage, PublicSitePageLink } from '@bulava
 
 const API = process.env.API_INTERNAL_URL || 'http://127.0.0.1:4000';
 
+// A local API can be stopped while the web dev server is still running. Do not
+// leave a page render or navigation waiting on a TCP timeout in that case.
+// This is deliberately shorter than the middleware timeout: these calls have
+// fallbacks, so showing the fallback is better than holding the UI hostage.
+const SERVER_API_TIMEOUT_MS = Number(process.env.SERVER_API_TIMEOUT_MS || 2_500);
+
+function requestSignal() {
+  return AbortSignal.timeout(Number.isFinite(SERVER_API_TIMEOUT_MS) && SERVER_API_TIMEOUT_MS > 0 ? SERVER_API_TIMEOUT_MS : 2_500);
+}
+
 /**
  * Server-side API access for public/marketing pages. Uses Next's data cache
  * (`revalidate` seconds). Returns null instead of throwing so marketing pages
@@ -19,6 +29,7 @@ export async function serverApi<T>(path: string, options: { revalidate?: number 
   try {
     const res = await fetch(`${API}/api/v1${path}`, {
       headers: { accept: 'application/json', ...(options.headers ?? {}) },
+      signal: requestSignal(),
       ...(options.revalidate === false ? { cache: 'no-store' as const } : { next: { revalidate: options.revalidate ?? 60 } }),
     });
     const body = (await res.json().catch(() => null)) as { success: boolean; data: T } | null;
@@ -49,7 +60,11 @@ export const getSitePages = () => serverApi<PublicSitePageLink[]>('/public/pages
  * page rather than caching a 404 for a policy page.
  */
 export async function getSitePage(slug: string): Promise<PublicSitePage | null> {
-  const res = await fetch(`${API}/api/v1/public/pages/${encodeURIComponent(slug)}`, { headers: { accept: 'application/json' }, next: { revalidate: 60 } });
+  const res = await fetch(`${API}/api/v1/public/pages/${encodeURIComponent(slug)}`, {
+    headers: { accept: 'application/json' },
+    next: { revalidate: 60 },
+    signal: requestSignal(),
+  });
   if (res.status === 404) return null;
   const body = (await res.json().catch(() => null)) as { success: boolean; data: PublicSitePage } | null;
   if (!res.ok || !body?.success) throw new Error(`Site page ${slug}: API answered ${res.status}`);
@@ -119,7 +134,7 @@ export interface Testimonial {
 }
 
 /** Every published template, without definitions. */
-export const getTemplates = () => serverApi<TemplateSummary[]>('/public/templates').then((t) => t ?? []);
+export const getTemplates = (compact = false) => serverApi<TemplateSummary[]>(`/public/templates${compact ? '?compact=true' : ''}`).then((t) => t ?? []);
 
 /** The blank canvas and its film (ADR-063): offered by the design page and the editors, never shown in galleries. */
 export const isBlankTemplate = (t: { tags: string[] }) => t.tags.includes('blank');
@@ -143,8 +158,8 @@ const hasImage = (t: TemplateSummary) => (t.outputs.includes('WEBSITE') ? cardPr
  * must be drawn live because no pre-rendered image exists yet (new in the
  * Studio, or not yet photographed).
  */
-export async function getGalleryTemplates(): Promise<TemplateSummary[]> {
-  const list = (await getTemplates()).filter((t) => !isBlankTemplate(t));
+export async function getGalleryTemplates(compact = false): Promise<TemplateSummary[]> {
+  const list = (await getTemplates(compact)).filter((t) => !isBlankTemplate(t));
   const live = list.filter((t) => !hasImage(t)).map((t) => t.key);
   if (!live.length) return list;
   const defs = await getTemplateDefinitions(live.slice(0, 120));
@@ -163,7 +178,11 @@ const TEMPLATE_KEY = /^[a-z0-9][a-z0-9-]{0,79}$/;
 export async function templateMovedTo(key: string): Promise<string | null> {
   if (process.env.NEXT_PHASE === 'phase-production-build') return null;
   try {
-    const res = await fetch(`${API}/api/v1/public/templates/${encodeURIComponent(key)}`, { headers: { accept: 'application/json' }, next: { revalidate: 60 } });
+    const res = await fetch(`${API}/api/v1/public/templates/${encodeURIComponent(key)}`, {
+      headers: { accept: 'application/json' },
+      next: { revalidate: 60 },
+      signal: requestSignal(),
+    });
     if (res.status !== 404) return null;
     const body = (await res.json().catch(() => null)) as { error?: { code?: string; details?: { movedTo?: unknown } } } | null;
     const moved = body?.error?.code === 'TEMPLATE_MOVED' ? body.error.details?.movedTo : null;
@@ -180,7 +199,11 @@ export async function templateMovedTo(key: string): Promise<string | null> {
  */
 export async function getTemplateOrThrow(key: string): Promise<TemplateSummary | null> {
   if (process.env.NEXT_PHASE === 'phase-production-build') return null;
-  const res = await fetch(`${API}/api/v1/public/templates/${encodeURIComponent(key)}`, { headers: { accept: 'application/json' }, next: { revalidate: 60 } });
+  const res = await fetch(`${API}/api/v1/public/templates/${encodeURIComponent(key)}`, {
+    headers: { accept: 'application/json' },
+    next: { revalidate: 60 },
+    signal: requestSignal(),
+  });
   if (res.status === 404) return null;
   const body = (await res.json().catch(() => null)) as { success: boolean; data: TemplateSummary } | null;
   if (!res.ok || !body?.success) throw new Error(`Template ${key}: API answered ${res.status}`);

@@ -26,11 +26,43 @@ pnpm infra:up                   # postgres, redis, S3 storage and Mailpit on 127
 pnpm build:packages             # shared packages (generates the Prisma client)
 pnpm db:deploy                  # apply migrations
 pnpm db:seed                    # event types, languages, plans, templates, platform admin
-pnpm dev:api                    # http://localhost:4000   (Swagger: /api/docs)
-pnpm dev:web                    # http://localhost:3000
-pnpm dev:admin                  # http://localhost:3001   (staff console)
-pnpm dev:workers                # notifications, photos, videos
 ```
+
+On Windows PowerShell, use the equivalent commands below. `pnpm.cmd` avoids a
+common PowerShell execution-policy error; it is the same pnpm program.
+
+```powershell
+Copy-Item .env.example .env      # only if .env does not already exist
+pnpm.cmd install
+pnpm.cmd infra:up
+pnpm.cmd build:packages
+pnpm.cmd db:deploy
+pnpm.cmd db:seed
+```
+
+For everyday local development, start the API and web app together in one terminal:
+
+```bash
+pnpm dev:local                  # API: http://localhost:4000, web: http://localhost:3000
+```
+
+Use `pnpm dev:full` when testing background work (email, reminders, uploads or video rendering). The staff console remains optional and can be started only when needed with `pnpm dev:admin` (`http://localhost:3001`). Stop the local stack with Ctrl+C; it closes its child processes too. On Windows, use `pnpm.cmd` instead of `pnpm` if PowerShell reports that script execution is disabled.
+
+## Fast local mode
+
+The development servers compile a route the first time it is opened, which is
+useful while editing but can feel slow on a large app. For normal local use,
+build once and run the production servers instead. This mode does not require
+Windows Developer Mode or symlink permissions:
+
+```powershell
+pnpm.cmd build:local             # run again only after code changes
+pnpm.cmd start:local             # fast API + web startup in one terminal
+```
+
+Open `http://localhost:3000`. Keep that terminal open; use Ctrl+C only when
+you want to stop the app. Background jobs still need `pnpm.cmd dev:workers` in
+a second terminal when you are specifically testing them.
 
 Open http://localhost:3000, create an account and an event, pick a design, and share invitation links from the Invitations tab. Mail sent in development appears in Mailpit at http://localhost:8025. `node infrastructure/scripts/demo-music.mjs` adds an original demo track to the music library.
 

@@ -77,7 +77,7 @@ export async function SiteHeader({ tone = 'light' }: { tone?: 'dark' | 'light' }
       <HeaderFrame initialTone={tone}>
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:h-[72px]">
           <Logo adaptive name={site.name} imageUrl={site.logoUrl} />
-          <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+          <nav aria-label="Main" className="hidden items-center gap-1 xl:flex">
             {NAV.map((n) => (
               <Link
                 key={n.href}
@@ -91,10 +91,10 @@ export async function SiteHeader({ tone = 'light' }: { tone?: 'dark' | 'light' }
               </Link>
             ))}
           </nav>
-          <div className="hidden md:block">
+          <div className="hidden xl:block">
             <AccountLinks variant="desktop" labels={ACCOUNT_LABELS} />
           </div>
-          <details className="group relative md:hidden">
+          <details className="group relative xl:hidden">
             <summary className="btn-3d btn-3d-light size-11 cursor-pointer list-none rounded-full [&::-webkit-details-marker]:hidden">
               <Menu aria-hidden className="size-5 group-open:hidden" />
               <X aria-hidden className="hidden size-5 group-open:block" />

@@ -5,7 +5,7 @@
   "scripts": {
     "build": "nest build -p tsconfig.build.json",
     "dev": "node ../../infrastructure/scripts/with-env.cjs nest start --watch -p tsconfig.build.json",
-    "start": "node dist/main.js",
+    "start": "node ../../infrastructure/scripts/with-env.cjs node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "jest --config jest.config.js",
     "test:e2e": "node ../../infrastructure/scripts/with-env.cjs jest --config test/jest-e2e.config.js --runInBand"

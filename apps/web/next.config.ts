@@ -64,7 +64,10 @@ const privateHeaders = [
 ];
 
 const nextConfig: NextConfig = {
-  output: 'standalone',
+  // Standalone tracing creates a large symlink tree. It is needed by the
+  // Docker runtime, but Windows local builds do not need it and can fail with
+  // EPERM when Developer Mode/symlink permission is unavailable.
+  ...(process.env.BULAVA_STANDALONE === 'true' ? { output: 'standalone' as const } : {}),
   // Trace workspace packages from the monorepo root into the standalone bundle.
   outputFileTracingRoot: path.join(__dirname, '../../'),
   // Next's server references @rspack/core for rspack builds (NEXT_RSPACK) and the tracer follows it,

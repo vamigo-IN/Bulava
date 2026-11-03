@@ -19,6 +19,8 @@ export const TemplateListQuerySchema = z.object({
   q: z.string().trim().max(80).optional(),
   /** Only these templates (comma-separated keys). */
   keys: z.string().max(5000).optional(),
+  /** Catalog cards do not display long descriptions; omit them from a large list response. */
+  compact: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
   include: z.enum(['definition']).optional(),
 });
 export type TemplateListQuery = z.infer<typeof TemplateListQuerySchema>;
@@ -246,12 +248,13 @@ export class TemplatesService implements OnApplicationBootstrap {
       .filter((t) => !query.tier || t.tier === query.tier)
       .filter((t) => query.featured === undefined || t.featured === query.featured)
       .filter((t) => !q || `${t.name} ${t.category} ${t.style ?? ''} ${t.tags.join(' ')}`.toLowerCase().includes(q));
-    if (query.include !== 'definition') return found;
+    const summary = query.compact ? found.map((t) => ({ ...t, description: null })) : found;
+    if (query.include !== 'definition') return summary;
     if (found.length > MAX_DEFINITIONS) {
       throw new AppError('VALIDATION_FAILED', `Definitions come with at most ${MAX_DEFINITIONS} templates: narrow the list by type, event type or keys.`);
     }
-    const defs = await this.definitions(found.map((t) => t.templateVersionId));
-    return found.map((t) => ({ ...t, definition: defs.get(t.templateVersionId) }));
+    const defs = await this.definitions(summary.map((t) => t.templateVersionId));
+    return summary.map((t) => ({ ...t, definition: defs.get(t.templateVersionId) }));
   }
 
   async getByKey(key: string): Promise<TemplateSummary> {

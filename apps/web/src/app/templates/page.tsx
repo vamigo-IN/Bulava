@@ -29,7 +29,9 @@ export default async function TemplatesPage({ searchParams }: { searchParams: Pr
   const params = await searchParams;
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
   const [templates, plans, eventTypes] = await Promise.all([
-    getGalleryTemplates(),
+    // The grid never displays descriptions. Leaving them out saves a large
+    // amount of JSON for a catalog with hundreds of templates.
+    getGalleryTemplates(true),
     getPlans(),
     serverApi<Array<{ key: string; name: string }>>('/meta/event-types', { revalidate: 300 }).then((e) => e ?? []),
   ]);

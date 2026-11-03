@@ -25,6 +25,11 @@ interface Envelope<T> {
 
 let refreshing: Promise<boolean> | null = null;
 
+// A lost local API connection otherwise leaves React Query and the UI waiting
+// for the browser's long network timeout. Keep interactive navigation
+// responsive and surface the normal error state instead.
+const API_TIMEOUT_MS = 8_000;
+
 async function refreshSession(): Promise<boolean> {
   refreshing ??= fetch('/api/v1/auth/refresh', {
     method: 'POST',
@@ -51,6 +56,7 @@ export async function api<T>(path: string, options: { method?: Method; body?: un
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
     credentials: 'same-origin',
     cache: 'no-store',
+    signal: AbortSignal.timeout(API_TIMEOUT_MS),
   });
   const json = (await response.json().catch(() => null)) as Envelope<T> | null;
 

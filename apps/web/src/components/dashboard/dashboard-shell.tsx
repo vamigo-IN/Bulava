@@ -201,12 +201,14 @@ function Shell({ children }: { children: ReactNode }) {
   const client = useQueryClient();
   const me = useMe();
   const [scrolled, setScrolled] = useState(false);
+  const scrollSentinel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 4);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
+    const sentinel = scrollSentinel.current;
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setScrolled(!entry?.isIntersecting));
+    observer.observe(sentinel);
+    return () => observer.disconnect();
   }, []);
 
   const logout = async () => {
@@ -228,6 +230,7 @@ function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="relative isolate min-h-dvh bg-ivory">
+      <div ref={scrollSentinel} aria-hidden="true" className="pointer-events-none absolute top-0 left-0 h-1 w-px" />
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-96 bg-[radial-gradient(ellipse_60%_80%_at_50%_0%,rgba(227,197,133,0.22),transparent_70%)]" />
       <header className={cn('sticky top-0 z-30 transition-[background-color,box-shadow] duration-300', scrolled ? 'bg-ivory/85 shadow-[0_1px_0_rgba(184,137,43,0.2),0_10px_30px_-20px_rgba(28,25,23,0.3)] backdrop-blur-xl backdrop-saturate-150' : 'bg-transparent')}>
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
@@ -267,10 +270,7 @@ function Shell({ children }: { children: ReactNode }) {
           </div>
         </section>
       ) : null}
-      <motion.main
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+      <main
         // Nothing inside may widen the page on a phone: wide content is clipped, not scrolled.
         className="mx-auto max-w-7xl overflow-x-clip px-4 pt-4 pb-16 sm:px-6 sm:pt-6"
       >
@@ -283,7 +283,7 @@ function Shell({ children }: { children: ReactNode }) {
         ) : (
           children
         )}
-      </motion.main>
+      </main>
     </div>
   );
 }
