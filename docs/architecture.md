@@ -23,7 +23,7 @@ Bulava is an event platform with a template engine, invitation engine, media pla
 | Custom event domains (DNS ownership check, Cloudflare for SaaS certificates) | Done |
 | Nonce-based CSP on private pages and the admin console; WCAG 2.1 AA audit of public, dashboard, guest and template pages | Done |
 | Production compose, Nginx, CI/CD, backups, health checks, metrics, Sentry | Done |
-| Super Admin console: branding, SEO and AI crawlers, trackers and custom code, integrations (Razorpay, SMTP, WhatsApp, Google sign-in, Google Maps, custom domains, storage test), staff roles, user profiles, payment states, complimentary upgrades | Done |
+| Super Admin console: branding, SEO and AI crawlers, trackers and custom code, integrations (Razorpay, SMTP, WhatsApp, Google sign-in, Google Maps, custom domains, storage test), staff roles, user profiles, payment states, complimentary upgrades, background job management | Done |
 | WhatsApp Business delivery (GetGabs by default, or Meta's Cloud API) with per-plan allowances and delivery/read status; Google Maps on invitations | Done |
 | Site pages edited in the console (About, Contact, policies, new pages), contact form with a staff inbox, payment status page | Done |
 | Preview desk: preview requests, preview providers, previews made in the customers' editors, the customer's page with *Make it yours*, ownership moved on payment ([previews.md](previews.md)); cards saved in the account (My cards) | Done |
@@ -62,7 +62,7 @@ bulava/
 ├── apps/
 │   ├── api/            NestJS REST API (/api/v1), guards, domain modules, e2e tests
 │   ├── web/            Next.js: marketing site, host dashboard, guest invitation, public event pages (design system: docs/web-design.md)
-│   ├── admin/          Next.js staff console: Template Studio, catalog, pricing, users, moderation, operations
+│   ├── admin/          Next.js staff console: Template Studio, catalog, pricing, users, moderation, queue operations
 │   ├── worker/         BullMQ: notifications, email, analytics, cleanup and event lifecycle
 │   ├── media-worker/   BullMQ: image validation, EXIF strip, WebP renditions, moderation routing
 │   └── video-worker/   BullMQ: Remotion video and card rendering with Chrome Headless Shell
@@ -111,7 +111,7 @@ All routes live under `/api/v1`, except health (`/health`, `/health/db`, `/healt
 | site pages | `/public/pages` (+ `/:slug`), `/admin/pages` | public / `page.manage` |
 | home page showcase | `/public/showcase`, `/admin/showcase` (+ `/:section`) | public / `showcase.manage` |
 | contact | `/public/contact`, `/admin/contact-messages` | public (rate limited) / `contact.manage` |
-| admin | `/admin/*` (templates, assets, music, licences, plans, coupons, users and profiles, staff, orders, complimentary upgrades, moderation, renders, audit) | platform permissions ([authorization.md](authorization.md#platform-roles)) |
+| admin | `/admin/*` (templates, assets, music, licences, plans, coupons, users and profiles, staff, orders, complimentary upgrades, moderation, renders, background jobs, audit) | platform permissions ([authorization.md](authorization.md#platform-roles)) |
 | settings | `/admin/settings` (+ `/:group`, `/checks/:target`, `/site-assets`), `/public/site-config`, `/public/site-assets/:kind` | `settings.manage` (Super Admin) / public |
 
 Full reference: [api.md](api.md) and Swagger at `/api/docs` outside production.

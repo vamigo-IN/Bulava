@@ -1,10 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { QueueName, type JobPayloads } from '@bulava/queue';
 import type { Prisma } from '@bulava/database';
 import { ALLOWED_UPLOAD_TYPES, ObjectStorage, StorageKeys } from '@bulava/storage';
 import { z } from '@bulava/validation';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
-import { QueueService } from '../../infrastructure/queue/queue.service';
+import { QueueService, type AdminJobState } from '../../infrastructure/queue/queue.service';
 import { STORAGE } from '../../infrastructure/storage/storage.module';
 import { AppError } from '../../common/errors/app-error';
 import type { RequestMeta } from '../../common/decorators/auth.decorators';
@@ -419,6 +420,172 @@ export class AdminService {
 
   queuesOverview() {
     return this.queues.counts();
+  }
+
+  jobs(queue?: string, state?: string) {
+    const queueName = queue ? Object.values(QueueName).find((name) => name === queue) : undefined;
+    if (queue && !queueName) throw new AppError('VALIDATION_FAILED', 'Unknown queue.');
+    const states: AdminJobState[] = ['waiting', 'active', 'delayed', 'failed', 'completed'];
+    const jobState = state ? states.find((candidate) => candidate === state) : undefined;
+    if (state && !jobState) throw new AppError('VALIDATION_FAILED', 'Unknown job status.');
+    return this.queues.listAdminJobs({ queue: queueName, state: jobState });
+  }
+
+  async retryQueueJob(adminId: string, queue: string, jobId: string, meta: RequestMeta) {
+    const name = this.requireQueueName(queue);
+    const job = await this.queues.getAdminJob(name, this.requireQueueJobId(jobId));
+    if (!job) throw AppError.notFound('Background job');
+    if ((await job.getState()) !== 'failed') throw new AppError('CONFLICT', 'Only failed jobs can be retried.');
+    if (name === QueueName.VIDEO_RENDER) {
+      if (!('videoJobId' in job.data)) throw new AppError('CONFLICT', 'The video job payload is invalid.');
+      const result = await this.retryRender(adminId, job.data.videoJobId, meta);
+      await job.remove();
+      return result;
+    }
+
+    await this.prepareJobRetry(name, job.data);
+    await job.retry('failed');
+    await this.audit.record({
+      actorType: 'USER',
+      actorId: adminId,
+      action: 'admin.job_retried',
+      targetType: 'QueueJob',
+      targetId: jobId,
+      metadata: { queue: name },
+      meta,
+    });
+    return { queued: true };
+  }
+
+  async requeueQueueJob(adminId: string, queue: string, jobId: string, meta: RequestMeta) {
+    const name = this.requireQueueName(queue);
+    const job = await this.queues.getAdminJob(name, this.requireQueueJobId(jobId));
+    if (!job) throw AppError.notFound('Background job');
+    if ((await job.getState()) !== 'delayed') throw new AppError('CONFLICT', 'Only delayed jobs can be requeued immediately.');
+    await job.promote();
+    await this.audit.record({
+      actorType: 'USER',
+      actorId: adminId,
+      action: 'admin.job_requeued',
+      targetType: 'QueueJob',
+      targetId: jobId,
+      metadata: { queue: name },
+      meta,
+    });
+    return { queued: true };
+  }
+
+  async cancelQueueJob(adminId: string, queue: string, jobId: string, meta: RequestMeta) {
+    const name = this.requireQueueName(queue);
+    const job = await this.queues.getAdminJob(name, this.requireQueueJobId(jobId));
+    if (!job) throw AppError.notFound('Background job');
+    const state = await job.getState();
+    const videoJobId = name === QueueName.VIDEO_RENDER && 'videoJobId' in job.data ? job.data.videoJobId : null;
+    if (state === 'active' && !videoJobId) throw new AppError('CONFLICT', 'This active job cannot be safely cancelled.');
+    if (state !== 'waiting' && state !== 'delayed' && !(state === 'active' && videoJobId)) {
+      throw new AppError('CONFLICT', 'Only queued jobs can be cancelled.');
+    }
+
+    if (videoJobId) {
+      const updated = await this.prisma.videoJob.updateMany({
+        where: { id: videoJobId, status: { in: ['QUEUED', 'PROCESSING'] } },
+        data: { status: 'CANCELLED', finishedAt: new Date() },
+      });
+      if (!updated.count) throw AppError.notFound('Render');
+      if (state !== 'active') {
+        try {
+          await this.queues.removeQueuedJob(job);
+        } catch (error) {
+          if ((await job.getState()) !== 'active') throw error;
+        }
+      }
+    } else {
+      await this.prepareJobCancellation(name, job.data);
+      await this.queues.removeQueuedJob(job);
+    }
+
+    await this.audit.record({
+      actorType: 'USER',
+      actorId: adminId,
+      action: 'admin.job_cancelled',
+      targetType: 'QueueJob',
+      targetId: jobId,
+      metadata: { queue: name },
+      meta,
+    });
+    return { cancelled: true };
+  }
+
+  private requireQueueName(value: string) {
+    const name = Object.values(QueueName).find((queue) => queue === value);
+    if (!name) throw AppError.notFound('Background job');
+    return name;
+  }
+
+  private requireQueueJobId(value: string) {
+    if (!/^[A-Za-z0-9._:-]{1,240}$/.test(value)) throw AppError.notFound('Background job');
+    return value;
+  }
+
+  private async prepareJobRetry(queue: (typeof QueueName)[keyof typeof QueueName], data: JobPayloads[(typeof QueueName)[keyof typeof QueueName]]) {
+    if (queue === QueueName.MEDIA_PROCESSING) {
+      if ('mediaItemId' in data) {
+        await this.prisma.mediaItem.updateMany({
+          where: { id: data.mediaItemId, status: 'REJECTED' },
+          data: { status: 'PROCESSING', moderationNotes: null },
+        });
+      } else if ('cardUploadId' in data) {
+        await this.prisma.cardUpload.updateMany({
+          where: { id: data.cardUploadId, status: 'REJECTED' },
+          data: { status: 'PROCESSING', error: null },
+        });
+      }
+    } else if (queue === QueueName.CARD_RENDER && 'exportId' in data) {
+      const card = await this.prisma.cardExport.findUnique({ where: { id: data.exportId }, select: { status: true } });
+      if (!card || card.status === 'READY' || card.status === 'EXPIRED') throw new AppError('CONFLICT', 'This card export is no longer retryable.');
+      await this.prisma.cardExport.updateMany({
+        where: { id: data.exportId, status: 'FAILED' },
+        data: { status: 'QUEUED', error: null },
+      });
+    } else if (queue === QueueName.EMAIL && 'cardOrderId' in data) {
+      const order = await this.prisma.cardOrder.findUnique({ where: { id: data.cardOrderId }, select: { status: true, emailStatus: true } });
+      if (!order || order.status !== 'PAID' || order.emailStatus === 'SENT') throw new AppError('CONFLICT', 'This card email is no longer retryable.');
+      await this.prisma.cardOrder.updateMany({
+        where: { id: data.cardOrderId, status: 'PAID', emailStatus: 'FAILED' },
+        data: { emailStatus: 'QUEUED', emailError: null },
+      });
+    }
+  }
+
+  private async prepareJobCancellation(queue: (typeof QueueName)[keyof typeof QueueName], data: JobPayloads[(typeof QueueName)[keyof typeof QueueName]]) {
+    if (queue === QueueName.NOTIFICATIONS && 'notificationId' in data) {
+      await this.prisma.notification.updateMany({
+        where: { id: data.notificationId, status: 'QUEUED' },
+        data: { status: 'SKIPPED', error: 'Cancelled by staff.' },
+      });
+    } else if (queue === QueueName.MEDIA_PROCESSING) {
+      if ('mediaItemId' in data) {
+        await this.prisma.mediaItem.updateMany({
+          where: { id: data.mediaItemId, status: 'PROCESSING' },
+          data: { status: 'REJECTED', moderationNotes: 'Cancelled by staff.' },
+        });
+      } else if ('cardUploadId' in data) {
+        await this.prisma.cardUpload.updateMany({
+          where: { id: data.cardUploadId, status: 'PROCESSING' },
+          data: { status: 'REJECTED', error: 'Cancelled by staff.' },
+        });
+      }
+    } else if (queue === QueueName.CARD_RENDER && 'exportId' in data) {
+      await this.prisma.cardExport.updateMany({
+        where: { id: data.exportId, status: { in: ['QUEUED', 'RENDERING'] } },
+        data: { status: 'FAILED', error: 'Cancelled by staff.' },
+      });
+    } else if (queue === QueueName.EMAIL && 'cardOrderId' in data) {
+      await this.prisma.cardOrder.updateMany({
+        where: { id: data.cardOrderId, status: 'PAID', emailStatus: 'QUEUED' },
+        data: { emailStatus: 'FAILED', emailError: 'Cancelled by staff.' },
+      });
+    }
   }
 
   /** Platform-wide moderation queue (spec §81). */

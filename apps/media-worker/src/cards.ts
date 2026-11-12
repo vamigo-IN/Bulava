@@ -96,7 +96,7 @@ const GENERATED: Record<CardExportKind, 'FREE_CARD_GENERATED' | 'PAID_CARD_GENER
 export async function renderCard(deps: CardDeps, exportId: string): Promise<'READY' | 'SKIPPED'> {
   const { prisma, storage, log } = deps;
   const card = await prisma.cardExport.findUnique({ where: { id: exportId } });
-  if (!card || card.status === 'READY' || card.status === 'EXPIRED') return 'SKIPPED';
+  if (!card || card.status === 'READY' || card.status === 'FAILED' || card.status === 'EXPIRED') return 'SKIPPED';
   await prisma.cardExport.update({ where: { id: card.id }, data: { status: 'RENDERING', attempts: { increment: 1 } } });
   const format = (card.design as { format?: string }).format as CardFormat;
   const spec = CARD_FORMATS[format];

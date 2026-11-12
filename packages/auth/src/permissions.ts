@@ -30,6 +30,7 @@ export const EVENT_PERMISSIONS = [
 
 export const PLATFORM_PERMISSIONS = [
   'admin.read',
+  'jobs.manage',
   'template.manage',
   'asset.manage',
   'pricing.manage',

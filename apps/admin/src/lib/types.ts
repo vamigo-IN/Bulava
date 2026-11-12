@@ -2,6 +2,7 @@
 
 export type PlatformPermission =
   | 'admin.read'
+  | 'jobs.manage'
   | 'template.manage'
   | 'asset.manage'
   | 'pricing.manage'
@@ -136,6 +137,20 @@ export interface AdminStats {
 }
 
 export type QueueCounts = Record<string, Partial<Record<'waiting' | 'active' | 'completed' | 'failed' | 'delayed', number>>>;
+
+export type AdminJobState = 'waiting' | 'active' | 'delayed' | 'failed' | 'completed';
+export interface AdminQueueJob {
+  id: string;
+  queue: string;
+  name: string;
+  state: AdminJobState;
+  createdAt: string;
+  processedAt: string | null;
+  finishedAt: string | null;
+  attemptsMade: number;
+  maxAttempts: number;
+  error: string | null;
+}
 
 export type TemplateStatus = 'DRAFT' | 'PUBLISHED' | 'UNPUBLISHED' | 'ARCHIVED';
 export type TemplateType = 'WEBSITE' | 'VIDEO' | 'DIGITAL_CARD' | 'EMAIL' | 'SOCIAL';

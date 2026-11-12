@@ -36,7 +36,7 @@ async function cardEvent(prisma: PrismaClient, type: 'EMAIL_SENT' | 'EMAIL_FAILE
 export async function sendCardOrderEmail(deps: WorkerDeps, cardOrderId: string): Promise<string> {
   const { prisma } = deps;
   const order = await prisma.cardOrder.findUnique({ where: { id: cardOrderId } });
-  if (!order || order.status !== 'PAID') return 'skipped';
+  if (!order || order.status !== 'PAID' || order.emailStatus !== 'QUEUED') return 'skipped';
   const card = await prisma.cardExport.findFirst({ where: { orderId: order.id, status: 'READY' }, orderBy: { createdAt: 'desc' } });
   if (!card?.storageKey) return 'not-ready';
   await prisma.cardOrder.update({ where: { id: order.id }, data: { emailAttempts: { increment: 1 } } });

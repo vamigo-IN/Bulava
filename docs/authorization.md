@@ -40,6 +40,7 @@ Staff access to the admin console is a separate system: `User.platformRole` maps
 |---|---|---|---|---|---|---|
 | `preview.work`: the preview desk in the dashboard (take requests, design and share previews) | ✓ | | | | ✓ | ✓ |
 | `admin.read`: open the console, look up accounts and events | | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `jobs.manage`: retry, requeue or cancel background jobs | | | | | ✓ | ✓ |
 | `billing.read`: payments, revenue, payment history | | ✓ | | ✓ | ✓ | ✓ |
 | `media.moderate` | | ✓ | ✓ | | ✓ | ✓ |
 | `contact.manage`: the contact-form inbox (read, reply, resolve) | | ✓ | | | ✓ | ✓ |

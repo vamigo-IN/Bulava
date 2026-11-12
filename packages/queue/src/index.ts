@@ -1,8 +1,8 @@
 import { Queue, Worker, type ConnectionOptions, type JobsOptions, type Processor, type WorkerOptions } from 'bullmq';
 
 /**
- * Queue names and typed payloads. Payloads carry ids only (never PII);
- * workers load what they need from the database, and handlers are idempotent.
+ * Queue names and typed payloads. Domain jobs carry ids; direct delivery jobs
+ * also carry the message data workers need. Admin job views never expose payloads.
  */
 export const QueueName = {
   MEDIA_PROCESSING: 'media-processing',

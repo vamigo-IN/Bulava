@@ -56,6 +56,33 @@ export class AdminController {
     return this.admin.queuesOverview();
   }
 
+  @Get('jobs')
+  @RequirePlatformPermission('admin.read')
+  jobs(@Query('queue') queue?: string, @Query('state') state?: string) {
+    return this.admin.jobs(queue, state);
+  }
+
+  @Post('jobs/:queue/:jobId/retry')
+  @HttpCode(200)
+  @RequirePlatformPermission('jobs.manage')
+  retryQueueJob(@CurrentUser() user: AuthUser, @Param('queue') queue: string, @Param('jobId') jobId: string, @ReqMeta() meta: RequestMeta) {
+    return this.admin.retryQueueJob(user.id, queue, jobId, meta);
+  }
+
+  @Post('jobs/:queue/:jobId/requeue')
+  @HttpCode(200)
+  @RequirePlatformPermission('jobs.manage')
+  requeueJob(@CurrentUser() user: AuthUser, @Param('queue') queue: string, @Param('jobId') jobId: string, @ReqMeta() meta: RequestMeta) {
+    return this.admin.requeueQueueJob(user.id, queue, jobId, meta);
+  }
+
+  @Post('jobs/:queue/:jobId/cancel')
+  @HttpCode(200)
+  @RequirePlatformPermission('jobs.manage')
+  cancelJob(@CurrentUser() user: AuthUser, @Param('queue') queue: string, @Param('jobId') jobId: string, @ReqMeta() meta: RequestMeta) {
+    return this.admin.cancelQueueJob(user.id, queue, jobId, meta);
+  }
+
   @Get('audit')
   @RequirePlatformPermission('admin.read')
   audit(@Query('eventId') eventId?: string, @Query('action') action?: string) {

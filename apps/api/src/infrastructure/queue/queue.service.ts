@@ -1,10 +1,23 @@
 import { Global, Inject, Injectable, Logger, Module, OnModuleDestroy } from '@nestjs/common';
-import { connectionFromUrl, createQueue, QueueEvents, QueueName, type JobPayloads, type JobsOptions, type Queue, type TypedQueue } from '@bulava/queue';
+import { connectionFromUrl, createQueue, QueueEvents, QueueName, type Job, type JobPayloads, type JobsOptions, type Queue, type TypedQueue } from '@bulava/queue';
 import { APP_CONFIG, type AppConfig } from '../../config/env';
+
+export type AdminJobState = 'waiting' | 'active' | 'delayed' | 'failed' | 'completed';
+
+const ADMIN_JOB_STATES: AdminJobState[] = ['waiting', 'active', 'delayed', 'failed', 'completed'];
+
+function safeFailureReason(reason: string | undefined): string | null {
+  if (!reason) return null;
+  return reason
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[redacted email]')
+    .replace(/\+?\d[\d\s().-]{6,}\d/g, '[redacted phone]')
+    .replace(/\b(token|password|secret|authorization|api[_-]?key)\b\s*[:=]\s*\S+/gi, '$1=[redacted]')
+    .slice(0, 1000);
+}
 
 /**
  * Producer side of BullMQ. The API only enqueues; workers (apps/worker,
- * apps/media-worker, apps/video-worker) consume. Jobs carry ids, not PII.
+ * apps/media-worker, apps/video-worker) consume. Admin views omit job payloads.
  */
 @Injectable()
 export class QueueService implements OnModuleDestroy {
@@ -62,6 +75,51 @@ export class QueueService implements OnModuleDestroy {
     const job = await this.queue(name).getJob(jobId);
     if (!job) return null;
     return { state: await job.getState(), result: job.returnvalue };
+  }
+
+  async listAdminJobs(input: { queue?: QueueName; state?: AdminJobState; limit?: number } = {}) {
+    const queues = input.queue ? [input.queue] : Object.values(QueueName);
+    const states = input.state ? [input.state] : ADMIN_JOB_STATES;
+    const perQueueLimit = input.queue ? (input.limit ?? 100) : Math.max(20, Math.ceil((input.limit ?? 100) / queues.length));
+    const rows = await Promise.all(
+      queues.map(async (queueName) => {
+        const queue = this.queue(queueName);
+        const byState = await Promise.all(
+          states.map(async (state) => {
+            const jobs = await queue.getJobs([state], 0, perQueueLimit - 1, false);
+            return jobs.map((job) => ({
+              id: job.id ?? '',
+              queue: queueName,
+              name: job.name,
+              state,
+              createdAt: new Date(job.timestamp).toISOString(),
+              processedAt: job.processedOn ? new Date(job.processedOn).toISOString() : null,
+              finishedAt: job.finishedOn ? new Date(job.finishedOn).toISOString() : null,
+              attemptsMade: job.attemptsMade,
+              maxAttempts: job.opts.attempts ?? 1,
+              error: state === 'failed' ? safeFailureReason(job.failedReason) : null,
+              sortTimestamp: job.timestamp,
+            }));
+          }),
+        );
+        return byState.flat();
+      }),
+    );
+    return rows
+      .flat()
+      .sort((a, b) => b.sortTimestamp - a.sortTimestamp)
+      .slice(0, input.limit ?? 100)
+      .map(({ sortTimestamp: _sortTimestamp, ...job }) => job);
+  }
+
+  async getAdminJob<N extends QueueName>(name: N, jobId: string): Promise<Job<JobPayloads[N]> | null> {
+    return (await this.queue(name).getJob(jobId)) ?? null;
+  }
+
+  async removeQueuedJob<N extends QueueName>(job: Job<JobPayloads[N]>): Promise<void> {
+    const state = await job.getState();
+    if (state !== 'waiting' && state !== 'delayed') throw new Error(`Cannot cancel a job in state ${state}`);
+    await job.remove();
   }
 
   async counts(): Promise<Record<string, Record<string, number>>> {

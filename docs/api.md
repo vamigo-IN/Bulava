@@ -179,6 +179,8 @@ Staff routes answer 404 to anyone whose role lacks the permission, so the admin 
 
 | Routes | Permission | Notes |
 |---|---|---|
+| `GET /admin/jobs?queue=&state=` | `admin.read` | Recent jobs across the BullMQ queues; payloads are never returned and failure text is redacted |
+| `POST /admin/jobs/:queue/:jobId/retry`, `/requeue`, `/cancel` | `jobs.manage` | Retry failed jobs, promote delayed jobs immediately, or cancel waiting/delayed jobs (active video renders use their existing cancellation state). Every action is audited |
 | `GET /admin/users?q=&role=&status=` | `admin.read` | `role` is a platform role, or `STAFF` for everyone but `USER` |
 | `GET /admin/users/:id` | `admin.read` | profile: account, counts, events with their plan and the templates used, current paid access, sessions, last 40 audit entries; `orders` and payment totals only with `billing.read` (otherwise `null`) |
 | `PATCH /admin/users/:id` `{ status?, platformRole? }` | `user.manage`; roles and staff accounts need `staff.manage` | `SUPER_ADMIN` is never assignable, and the Super Admin is protected (`SUPER_ADMIN_PROTECTED`) |
