@@ -52,6 +52,7 @@ import { SiteStructuredData } from '@/components/marketing/structured-data';
 import { FilmPoster, TemplateCard, TemplatePhone } from '@/components/marketing/template-card';
 import { TemplateExplorer, type ExplorerItem } from '@/components/marketing/template-explorer';
 import { VideoShowcase } from '@/components/marketing/video-showcase';
+import { WelcomeIntro } from '@/components/marketing/welcome-intro';
 import { MagneticButton } from '@/lib/motion/magnetic-button';
 import { formatInr, getGalleryTemplates, getPlans, getShowcase, getStats, getTemplate, getTemplateDefinitions, getTestimonials, tierPrice, type Plan, type TemplateSummary } from '@/lib/server-api';
 import { getSiteConfig } from '@/lib/site-config';
@@ -290,6 +291,7 @@ export default async function HomePage() {
 
   return (
     <>
+      <WelcomeIntro />
       <SiteStructuredData config={siteConfig} origin={process.env.WEB_ORIGIN || 'http://localhost:3000'} />
       {heroPreloads.map((src) => (
         <link key={src} rel="preload" as="image" href={src} media="(min-width: 1024px)" />

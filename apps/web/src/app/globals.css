@@ -717,6 +717,249 @@
   }
 }
 
+/* The home hero's flower, in a warm beige, rose, sage and gold welcome. */
+.bulava-intro {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  background: #eadbc7;
+  color: #651528;
+}
+.bulava-intro__wash {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 48%, #fff9ed 0%, #fff9edeb 19%, #fff9ed00 62%),
+    radial-gradient(ellipse at 0% 0%, #cf7999c2 0%, #cf799900 58%),
+    radial-gradient(ellipse at 100% 8%, #edbb50bf 0%, #edbb5000 53%),
+    radial-gradient(ellipse at 100% 100%, #8ea88ab3 0%, #8ea88a00 56%),
+    radial-gradient(ellipse at 0% 100%, #e29a71ad 0%, #e29a7100 54%);
+}
+.bulava-intro::after {
+  content: '';
+  position: absolute;
+  inset: clamp(12px, 2vw, 28px);
+  border: 1px solid #96703b30;
+  border-radius: 2px;
+  pointer-events: none;
+}
+.bulava-intro__garland {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: clamp(145px, 19vw, 260px);
+  opacity: 0.95;
+  pointer-events: none;
+  transition: opacity 1000ms ease, transform 2400ms ease;
+}
+.bulava-intro__petals,
+.bulava-intro__bands {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 1200ms ease;
+}
+.bulava-intro__band {
+  position: absolute;
+  top: 0;
+  opacity: 0.82;
+}
+.bulava-intro__band--left { left: 0; }
+.bulava-intro__band--right { right: 0; }
+.bulava-intro__petal-fall {
+  position: absolute;
+  top: -40px;
+  left: var(--petal-left);
+  width: var(--petal-size);
+  height: var(--petal-size);
+  animation: bulava-petal-fall var(--petal-duration) var(--petal-delay) linear infinite;
+}
+.bulava-intro__petal {
+  display: block;
+  width: 100%;
+  height: 80%;
+  border-radius: 80% 15% 70% 30%;
+  background: radial-gradient(ellipse at 25% 20%, #f5bdc5 0%, #d27591 46%, #a34263 100%);
+  box-shadow: inset 1px 1px 2px #ffe0de80;
+  animation: bulava-petal-flutter 5s var(--petal-delay) ease-in-out infinite alternate;
+}
+.bulava-intro__petal-fall:nth-child(3n) .bulava-intro__petal {
+  background: radial-gradient(ellipse at 25% 20%, #fbd1c0, #e59992 50%, #bd6879);
+  animation-duration: 6s;
+}
+.bulava-intro__petal-fall:nth-child(4n) .bulava-intro__petal {
+  background: radial-gradient(ellipse at 25% 20%, #e99aa9, #b64e71 50%, #83354f);
+  animation-direction: alternate-reverse;
+}
+@keyframes bulava-petal-fall {
+  0% { transform: translate3d(0, 0, 0); opacity: 0; }
+  10% { opacity: 0.56; }
+  85% { opacity: 0.48; }
+  100% { transform: translate3d(var(--petal-drift), calc(100vh + 80px), 0); opacity: 0; }
+}
+@keyframes bulava-petal-flutter {
+  from { transform: translateX(-9px) rotate(var(--petal-turn)) rotateY(0deg); }
+  to { transform: translateX(9px) rotate(calc(var(--petal-turn) + 65deg)) rotateY(55deg); }
+}
+.bulava-intro__garden {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 50%;
+  transform: scale(1);
+  transition: transform 2400ms cubic-bezier(0.55, 0, 0.18, 1);
+}
+.bulava-intro__flower {
+  position: absolute;
+  width: clamp(280px, 43vw, 640px);
+  aspect-ratio: 1;
+  color: #a67836;
+  opacity: 0.3;
+  transform: translate(-50%, -50%);
+}
+.bulava-intro__flower svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: bulava-flower-turn 180s linear infinite;
+}
+.bulava-intro__flower svg path {
+  fill: #caa15312;
+}
+.bulava-intro__flower svg path:nth-of-type(3n + 1) {
+  fill: #b46e651c;
+}
+.bulava-intro__flower svg path:nth-of-type(3n + 2) {
+  fill: #82987d1c;
+}
+.bulava-intro__flower--center {
+  top: 50%;
+  left: 50%;
+  width: min(85vmin, 680px);
+  color: #ab7b35;
+  opacity: 0.28;
+}
+.bulava-intro__flower--top-left { top: 5%; left: 5%; color: #a45f59; }
+.bulava-intro__flower--top-right { top: 5%; left: 95%; color: #ac7a27; }
+.bulava-intro__flower--bottom-left { top: 95%; left: 5%; color: #ac7054; }
+.bulava-intro__flower--bottom-right { top: 95%; left: 95%; color: #617d68; }
+.bulava-intro__flower--left { top: 50%; left: -12%; color: #a45f59; opacity: 0.13; }
+.bulava-intro__flower--right { top: 50%; left: 112%; color: #617d68; opacity: 0.13; }
+.bulava-intro__flower:nth-child(even) svg { animation-direction: reverse; }
+.bulava-intro__message {
+  position: relative;
+  z-index: 1;
+  width: min(90vw, 720px);
+  text-align: center;
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity 1000ms ease, transform 1200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  text-shadow: 0 2px 24px #fffaf2, 0 0 50px #fffaf2;
+}
+.bulava-intro--welcome .bulava-intro__message {
+  opacity: 1;
+  transform: translateY(0);
+}
+.bulava-intro--fade .bulava-intro__message,
+.bulava-intro--zoom .bulava-intro__message {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+.bulava-intro__eyebrow {
+  margin: 0 0 28px;
+  color: #865e35;
+  font-size: clamp(9px, 2.3vw, 11px);
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+.bulava-intro__welcome {
+  margin: 0 0 8px;
+  color: #805343;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(26px, 5vw, 38px);
+  font-style: italic;
+}
+.bulava-intro__message h1 {
+  margin: 0;
+  font-family: var(--font-display), Georgia, serif;
+  font-size: clamp(76px, 16vw, 126px);
+  font-weight: 500;
+  letter-spacing: -0.055em;
+  line-height: 1.05;
+}
+.bulava-intro__message h1 span { color: #b28436; }
+.bulava-intro__tagline {
+  max-width: 36ch;
+  margin: 25px auto 0;
+  color: #68574b;
+  font-size: clamp(14px, 3.5vw, 18px);
+  line-height: 1.7;
+}
+.bulava-intro__skip {
+  position: absolute;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  z-index: 2;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid #65152835;
+  border-radius: 999px;
+  background: #fffaf2cc;
+  padding: 0 17px;
+  color: #651528;
+  font-size: 12px;
+  cursor: pointer;
+}
+.bulava-intro__skip:hover { background: #fffaf2; }
+.bulava-intro__skip:focus-visible { outline: 2px solid #b58b4b; outline-offset: 4px; }
+.bulava-intro--zoom .bulava-intro__garden {
+  transform: scale(9);
+  will-change: transform;
+}
+.bulava-intro--zoom .bulava-intro__garland {
+  opacity: 0;
+  transform: translateY(-24px);
+}
+.bulava-intro--zoom .bulava-intro__petals,
+.bulava-intro--zoom .bulava-intro__bands { opacity: 0; }
+.bulava-intro--zoom {
+  opacity: 0;
+  transition: opacity 900ms 1500ms ease-in-out;
+  pointer-events: none;
+}
+.bulava-intro--zoom .bulava-intro__skip { visibility: hidden; }
+@keyframes bulava-flower-turn { to { transform: rotate(360deg); } }
+@media (max-width: 540px) {
+  .bulava-intro__band { transform: scaleX(0.5); }
+  .bulava-intro__band--left { transform-origin: left center; }
+  .bulava-intro__band--right { transform-origin: right center; }
+  .bulava-intro__petal-fall:nth-child(n + 19) { display: none; }
+  .bulava-intro__flower--center { width: 125vw; opacity: 0.24; }
+  .bulava-intro__flower:not(.bulava-intro__flower--center) { width: 76vw; }
+  .bulava-intro__eyebrow { letter-spacing: 0.18em; }
+}
+@media (max-height: 540px) {
+  .bulava-intro__garland { height: 95px; opacity: 0.6; }
+  .bulava-intro__eyebrow { margin-bottom: 12px; }
+  .bulava-intro__message h1 { font-size: 72px; }
+  .bulava-intro__tagline { margin-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bulava-intro { display: none; }
+  .bulava-intro__flower svg { animation: none; }
+  .bulava-intro__petal-fall, .bulava-intro__petal { animation: none; }
+  .bulava-intro__garden, .bulava-intro__message, .bulava-intro__garland,
+  .bulava-intro__petals, .bulava-intro__bands { transition: none; }
+}
+
 /* ───────────── Editors: light or dark, as the person prefers ─────────────
    The card editor and the invitation's canvas editor (EditorFrame). Their own surfaces are the
    --ed-* variables. In dark mode, `.editor-chrome` (the bars, panels, sheets and dialogs, never
